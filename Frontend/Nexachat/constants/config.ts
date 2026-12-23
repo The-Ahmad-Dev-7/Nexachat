@@ -3,44 +3,19 @@ import Constants from "expo-constants";
 import { Platform } from "react-native";
 
 /*
- * ============================================================
- * Nexachat — runtime API configuration (single source of truth)
- * ============================================================
+ * Nexachat runtime API configuration (single source of truth).
  *
- * WHY THIS FILE EXISTS
+ * By default both HTTP and Socket.IO use the deployed HTTPS API.
+ * EXPO_PUBLIC_API_URL overrides it with a custom URL.
+ * Set EXPO_PUBLIC_API_URL=lan to opt into Metro LAN autodetection
+ * and emulator/localhost fallback for local development.
  *
- * The app used to hard-code the development PC's WiFi IP
- * (e.g. http://192.168.1.9:3000) inside .env.local. Every time
- * the PC's IP changed (new WiFi, DHCP lease, hotspot, ...),
- * login / signup / sockets silently stopped working until the
- * IP was edited by hand.
- *
- * HOW IT WORKS NOW
- *
- * 1. When the app runs in Expo Go (or a dev client), it asks
- *    Expo for the host of the Metro bundler the app was loaded
- *    from. That host IS the PC's current LAN IP, discovered at
- *    runtime — no manual IP entry, ever.
- *
- * 2. If EXPO_PUBLIC_API_URL is set in .env.local it is used as
- *    an explicit override (e.g. to pin a deployed backend).
- *    Leave it empty for automatic detection.
- *
- * 3. Otherwise sensible platform defaults are used:
- *      - web          -> http://localhost:PORT
- *      - iOS sim      -> http://localhost:PORT
- *      - Android emu  -> http://10.0.2.2:PORT (host loopback alias)
- *
- * The backend must listen on 0.0.0.0 (it already does in
- * App_Backend/index.ts) so devices on the same WiFi can reach it.
- *
- * NOTE: .env.local values are inlined at bundle time — restart
- * Metro (`npx expo start -c`) after editing this file or .env.local.
- * ============================================================
+ * Restart Metro (npx expo start -c) after changing .env.local.
  */
 
 /** Backend port. Override with EXPO_PUBLIC_API_PORT in .env.local. */
 const API_PORT = process.env.EXPO_PUBLIC_API_PORT?.trim() || "3000";
+const HOSTED_API_URL = "https://nexachat-backend.vercel.app";
 
 type Maybe<T> = T | null | undefined;
 
@@ -102,21 +77,21 @@ const normalizeEnvUrl = (value: string): string => {
 };
 
 const buildApiUrl = (): string => {
-  // 1) Explicit override from .env.local (pin a specific backend).
-  const fromEnv = normalizeEnvUrl(process.env.EXPO_PUBLIC_API_URL ?? "");
+  const override = process.env.EXPO_PUBLIC_API_URL?.trim() ?? "";
 
-  if (fromEnv) {
-    return fromEnv;
+  if (!override) return HOSTED_API_URL;
+  if (override.toLowerCase() !== "lan") {
+    return normalizeEnvUrl(override) || HOSTED_API_URL;
   }
 
-  // 2) Automatic LAN detection while developing with Expo.
+  // Explicit LAN mode: automatic host detection while developing with Expo.
   const lanHost = resolveExpoLanHost();
 
   if (lanHost) {
     return `http://${lanHost}:${API_PORT}`;
   }
 
-  // 3) Platform defaults.
+  // Local-development platform defaults.
   if (Platform.OS === "android") {
     // The Android emulator reaches the host machine via this alias.
     return `http://10.0.2.2:${API_PORT}`;
