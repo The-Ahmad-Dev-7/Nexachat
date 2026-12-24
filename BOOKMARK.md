@@ -5,7 +5,7 @@
 | 0 | Setup and audit | ✅ |
 | 1 | Theme, assets, shared components | ✅ (not yet run on web/device) |
 | 2 | Splash and new app icon | ◐ splash screen + native splash colour done; icon/adaptive icon/favicon/notification icon/native splash image OPEN (need real logo) |
-| 3 | Welcome | ☐ |
+| 3 | Welcome | ✅ (not run on device) |
 | 4 | Register | ☐ |
 | 5 | Login | ☐ |
 | 6 | Home | ☐ |
@@ -44,5 +44,10 @@
 - Icon work NOT done: needs nexachat-logo.png. Needs a new Android build to show (`npm run build:apk`, or `eas build -p android`), not a JS reload.
 - Not run on a device/web yet.
 
+## Task 3 notes
+- `welcome.tsx` rewritten: logo + NexaChat header, two thin rings, caramel circle, boy popping above it (head unclipped, lower half clipped to the circle using two stacked image layers), 3-line headline (white / #F3D2B3 / #F0AC70), wide CaramelButton to register. Sizes from useWindowDimensions (live). Bottom inset applied under the button.
+- Kept FadeInDown.duration(900).springify(): now on the group holding both boy layers.
+- Visual match to design unverified (no device/web run yet); the circle/ring proportions are my estimate.
+
 ## Next step
-Task 3: Welcome. (Task 2 icon items stay open until the logo file arrives.)
+Task 4: Register.
