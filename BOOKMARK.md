@@ -15,7 +15,7 @@
 | 10 | New Group | ✅ (not run on device) |
 | 11 | Profile | ✅ (not run on device; Android blur unverified) |
 | 12 | Edit Info | ✅ (not run on device) |
-| 13 | Final verification | ☐ |
+| 13 | Final verification | ◐ automated checks done; phone checks OPEN (checklist below) |
 | 14 | App Settings design and build (NEEDS APPROVAL) | ☐ |
 | 15 | Remaining screens (NEEDS APPROVAL) | ☐ |
 
@@ -101,5 +101,42 @@
 - Insets: action row bottom padding = `useBottomClearance()` (replaces the old fixed extra 100/35). With the keyboard open the tab bar is hidden and the row sits on max(insets.bottom, 10). KeyboardAvoidingView pads on iOS only (Android is windowSoftInputMode resize).
 - Tapping Profile on the nested tab bar goes back to the Profile screen; other tabs close Edit Info first, then replace/dismiss.
 
+## Task 13: verification status
+AUTOMATED (done): frontend `tsc` = only the known Chatting.tsx unused @ts-expect-error (now line 546); backend `tsc` clean; backend `npm test` all 4 suites PASS; `npx expo export --platform android` builds the Hermes bundle (imports/bundling OK). NOT a runtime or visual test.
+NOT DONE: no device/emulator/web run was possible here, so no side-by-side screenshots and no Android nav-mode check were performed. Visual match to the designs is UNVERIFIED.
+Fixed in this pass: BackendStatusBanner now sits below `insets.top` (was top:0 + 10px, under the status bar/cutout).
+
+### Effects table (code review, not runtime)
+- index.tsx FadeInDown.duration(850).springify() + 1500 ms replace + cleanup: kept.
+- welcome.tsx FadeInDown.duration(900).springify(): kept (now on the group wrapping both boy layers); Get Started -> register: kept.
+- splashScreen.tsx: untouched (unused).
+- _layout.tsx modal presentations: untouched (only font gate added).
+- BackendStatusBanner slide-down: kept, plus inset fix.
+- Chat image viewer fade Modal + VideoPlayerModal: kept, inset-aware.
+- profileDashboard BlurView glass + dimezisBlurView: kept (3 BlurViews); the old bottom BlurView bar replaced by FloatingTabBar (which also uses BlurView + dimezisBlurView).
+- Inputs: focus highlight + show/hide password kept (AuthField); Edit Info/New Group fields keep focus highlight.
+- Buttons/rows: pressed feedback (Pressable opacity) + loading spinners kept (CaramelButton).
+- Chat: keyboard handling kept, long-press (forward/save/delete) kept, delete now authorised.
+- Socket events/auth flow/confirm dialogs: kept.
+
+### Android layout rules, code status
+- ScreenWrapper insets.top only, `padBottom` prop; tab bar at insets.bottom + gap; lists/forms pad with `useBottomClearance()`; chat composer uses live insets; banner + viewers use insets. No fixed bar heights remain in the redesigned screens.
+- `utils/styling.ts` (scale/VerticalScale) still reads Dimensions.get('window') once at import. That is YOUR existing token system (kept per brief): it does not react to rotation/foldables; orientation is locked to portrait in app.json. Layout of the redesigned screens uses useWindowDimensions or insets where it matters.
+
+### Left for Tasks 14/15 (still old palette): AppSettings, Aboutinfo, ForwardPicker. Unused leftovers: splashScreen.tsx, components Button/Input/Loading/Header/logoutButton (no live importers).
+
+### PHONE CHECKLIST (Android, run for each: 3-button nav AND gesture nav; small phone AND large phone; keyboard closed AND open)
+1. Home: tab bar + round + clear the nav bar; last chat row scrolls fully above the bar; header/search below the status bar and camera cutout.
+2. Home: camera button -> photo -> chat picker -> message arrives; menu (New Chat/New Group/Settings) opens under the header.
+3. Home: chips filter; search filters the selected chip; Groups tab bar opens Groups chip; + opens New Group in that chip.
+4. Home: unread badge appears live when another user messages, clears when you open the chat (also from a second device); online dot appears/disappears.
+5. Chat: composer sits right above the nav bar (closed) and right above the keyboard (open) with NO double gap; + menu, camera, send, media preview; time labels; long-press Forward/Save/Delete (delete should now succeed).
+6. New Chat/New Group: tab bar hides when typing; Create Group disabled until name + 2 members; button clears the bar.
+7. Profile: blur looks like glass on Android (dimezisBlurView); tiles; tab bar.
+8. Edit Info: Save Changes clears the tab bar in all nav modes; keyboard open: row on the inset, no bar.
+9. Register/Login: keyboard open on a small phone: hero collapses, button reachable, Google button flow still works.
+10. Splash/Welcome: entrance animations and 1.5 s hand-off; boy image pops above the circle without clipping.
+11. Fonts: Manrope renders in all redesigned screens.
+
 ## Next step
-Task 13: final verification.
+Task 14 (needs your approval): App Settings design. Task 2 icon work needs `nexachat-logo.png`.
