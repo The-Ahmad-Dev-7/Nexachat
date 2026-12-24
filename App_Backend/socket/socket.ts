@@ -9,6 +9,7 @@ import { logger } from "../utils/logger.js";
 import { verifyAccessToken } from "../utils/token.js";
 import { RegisterUserEvents } from "./UserEvents.js";
 import { RegisterChatEvents } from "./newchatEvents.js";
+import { registerUnreadPresence } from "./unreadPresence.js";
 
 interface AuthenticatedSocket extends Socket {
   data: {
@@ -68,6 +69,7 @@ export function InitializeTheSocekt(
       // Register Events
       RegisterUserEvents(ioServer, socket);
       RegisterChatEvents(ioServer, socket);
+      void registerUnreadPresence(ioServer, socket);
 
       // Join all conversations of the user
       try {

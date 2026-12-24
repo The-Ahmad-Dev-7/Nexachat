@@ -3,6 +3,12 @@ import mongoose from "mongoose";
 import Conversation from "../utils/models/coversationSchema.js";
 import Message from "../utils/models/Message.js";
 import { logger } from "../utils/logger.js";
+import {
+  attachUnreadCounts,
+  initialReadState,
+  markConversationRead,
+  notifyUnread,
+} from "./unreadPresence.js";
 
 type ConversationType = "direct" | "group";
 
@@ -108,6 +114,7 @@ export function RegisterChatEvents(
         .populate({
           path: "lastMessage",
           select: LAST_MESSAGE_FIELDS,
+          populate: { path: "senderId", select: "name" },
         })
         .populate({
           path: "participants",
@@ -117,7 +124,7 @@ export function RegisterChatEvents(
 
       socket.emit("getconversation", {
         success: true,
-        data: conversations,
+        data: await attachUnreadCounts(conversations as any[], userId),
       });
     } catch (error) {
       logger.error(
@@ -254,6 +261,7 @@ export function RegisterChatEvents(
               await Conversation.create({
                 type: "direct",
                 participants,
+                readState: initialReadState(participants),
               });
           }
 
@@ -296,6 +304,8 @@ export function RegisterChatEvents(
               avatar: data.avatar ?? "",
 
               participants,
+
+              readState: initialReadState(participants),
             });
 
           await joinAndSendConversation(
@@ -656,6 +666,15 @@ export function RegisterChatEvents(
             "newMessage",
             response
           );
+
+        // the sender has, by definition, read up to here; everyone else gets a new count
+        await markConversationRead(data.conversationId, userId);
+        await notifyUnread(
+          io,
+          data.conversationId,
+          conversation.participants.map(String),
+          userId
+        );
       } catch (error) {
         logger.error(
           "New Message Error:",

@@ -375,6 +375,8 @@ import { takeChatPhoto } from "@/services/mediaService";
 import { ReadyToUploadMedia } from "@/services/imageService";
 import { Alert } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { getSocket } from "@/socket/sockets";
+import { usePresence } from "@/socket/presence";
 
 type Chip = "all" | "direct" | "groups";
 const CHIPS: { key: Chip; label: string }[] = [
@@ -395,6 +397,7 @@ const Home = () => {
   const [menuOpen, setMenuOpen] = useState(false);
   const [sendingPhoto, setSendingPhoto] = useState(false);
   const router = useRouter();
+  const onlineIds = usePresence();
 
   // The floating tab bar drives the chip: Chats -> All, Groups -> Groups
   useEffect(() => {
@@ -413,6 +416,23 @@ const Home = () => {
       getconversation(processOfGettingConversation, true);
       newConversation(newConversationHandlerhere, true);
       newMessage(newMessageUpdateHandler, true);
+    };
+  }, []);
+
+  // Live unread counts pushed by the server (new message / markRead from any device)
+  useEffect(() => {
+    const socket = getSocket();
+    if (!socket) return;
+    const onUnread = (p: { conversationId: string; unreadCount: number }) => {
+      setConversations((prev) =>
+        prev.map((c) =>
+          c._id === p.conversationId ? { ...c, unreadCount: p.unreadCount } : c
+        )
+      );
+    };
+    socket.on("unreadUpdate", onUnread);
+    return () => {
+      socket.off("unreadUpdate", onUnread);
     };
   }, []);
 
@@ -649,6 +669,10 @@ const Home = () => {
               item={item}
               router={router}
               showDivider={index < visible.length - 1}
+              online={
+                item.type === "direct" &&
+                onlineIds.has(String(getOtherParticipant(item)?._id ?? ""))
+              }
             />
           )}
           ListEmptyComponent={

@@ -45,6 +45,17 @@ const MyConversationList = ({
     return lastMessage.content ?? "";
   };
 
+  // Group previews start with the sender's first name ("You" for your own).
+  // lastMessage comes in two shapes: from the server list `senderId: {_id, name}`,
+  // live from a socket message `sender: {id, name}`.
+  const senderPrefix = (): string => {
+    if (isDirect || !lastMessage) return "";
+    const senderId = String(lastMessage.sender?.id ?? lastMessage.senderId?._id ?? lastMessage.senderId ?? "");
+    if (senderId && senderId === String(CurrentUser?.id)) return "You: ";
+    const name: string | undefined = lastMessage.sender?.name ?? lastMessage.senderId?.name;
+    return name ? `${name.split(" ")[0]}: ` : "";
+  };
+
   const unread = item.unreadCount ?? 0;
 
   const open = () => {
@@ -84,6 +95,7 @@ const MyConversationList = ({
               style={[styles.preview, unread > 0 && styles.previewUnread]}
               numberOfLines={1}
             >
+              {senderPrefix()}
               {preview()}
             </Text>
             {unread > 0 && (

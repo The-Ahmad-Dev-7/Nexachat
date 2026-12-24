@@ -145,6 +145,8 @@ const Chatting = () => {
     }
 
     socket.emit("joinConversation", conversationId);
+    // opening the chat clears its unread badge
+    socket.emit("markRead", { conversationId });
 
     newMessage(newMessageEventHandler);
 
@@ -185,6 +187,10 @@ const Chatting = () => {
     }
 
     if (res.data.conversationId === conversationId) {
+      // the chat is open, so a message from someone else is read immediately
+      if (String(res.data.sender?.id) !== String(currentUser?.id)) {
+        getSocket()?.emit("markRead", { conversationId });
+      }
       setMessages((prev) => [
         res.data as MessageProps,
         ...prev,

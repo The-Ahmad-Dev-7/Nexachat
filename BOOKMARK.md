@@ -9,7 +9,7 @@
 | 4 | Register | ✅ (not run on device) |
 | 5 | Login | ✅ (not run on device) |
 | 6 | Home | ✅ (not run on device) |
-| 7 | Unread badges, online presence, list previews | ☐ |
+| 7 | Unread badges, online presence, list previews | ✅ backend tests pass; UI not run on device |
 | 8 | Chat | ☐ |
 | 9 | New Chat | ☐ |
 | 10 | New Group | ☐ |
@@ -66,5 +66,12 @@
 - Removed: 'Let's Stay Connected', the gear, the Direct/Groups segmented tabs, gradient overlay.
 - Camera needs a real device (emulator camera is flaky). Not yet run anywhere.
 
+## Task 7 notes
+- Backend: `socket/unreadPresence.ts` (new). Conversation schema gets `readState:[{user,lastReadAt}]`; new conversations start fully read, legacy ones get an entry lazily on first getconversation. `getconversation` now returns `unreadCount` per conversation (readState stripped) and populates `lastMessage.senderId.name`. Events: client `markRead{conversationId}` -> server `unreadUpdate{conversationId,unreadCount}` to all that user's devices; server pushes `unreadUpdate` to other participants on every newMessage. Presence: each socket joins room `user:<id>`; online = room non-empty (multi-device safe); `presence{userId,online}` broadcast to the user's conversation rooms on first connect / last disconnect; `getPresence` returns online ids among people you share a chat with.
+- Test: `tests/unread.presence.test.ts` (added to `npm test`): counts, live updates, non-member markRead ignored, readState not leaked, sender name, snapshot, 2 devices, last-device offline, reconnect. `npm test`: all PASS. Harmless `[error] presence disconnect error` log lines appear in the OLDER tests because sockets close after the test DB is dropped.
+- Frontend: `socket/presence.ts` (`usePresence()` hook), Home listens for `unreadUpdate` and passes `online` to rows, Chatting emits `markRead` on open and for incoming messages while open, rows show 'Sender: ' prefix in groups ('You: ' for own). Preview '📷 Photo'/'🎥 Video' was done in Task 6.
+- Caveat: presence/unread live in the Socket.IO server's memory-adapter rooms. On a serverless host (hosted Vercel URL) sockets do not persist, so this only fully works on a long-running server. Verify where the app's socket actually connects.
+- Pre-existing oddity left alone: Chatting shows an 'Error: Message belongs to another conversation' alert if a message for ANOTHER chat arrives while a chat is open (it listens to the global newMessage event). Worth fixing (should ignore silently).
+
 ## Next step
-Task 7: backend unread + presence + tests; group preview prefix.
+Task 8: Chat.

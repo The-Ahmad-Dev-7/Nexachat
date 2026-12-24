@@ -9,7 +9,7 @@
     "build": "tsc",
     "start": "node dist/index.js",
     "typecheck": "tsc --noEmit",
-    "test": "npm run typecheck && tsx tests/auth.api.test.ts && tsx tests/socket.auth.test.ts"
+    "test": "npm run typecheck && tsx tests/auth.api.test.ts && tsx tests/socket.auth.test.ts && tsx tests/unread.presence.test.ts"
   },
   "dependencies": {
     "axios": "^1.20.0",
