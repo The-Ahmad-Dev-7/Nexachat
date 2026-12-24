@@ -114,6 +114,8 @@ export type ConversationProps = {
   }[];
 
   name?: string;
+  /** Per-user unread count (filled in by the backend, Task 7) */
+  unreadCount?: number;
 
   lastMessage: {
     _id: string;
@@ -131,6 +133,8 @@ export type ConversationListItemProps = {
   item: ConversationProps;
   showDivider: boolean;
   isGroup?: boolean;
+  /** other participant is online (direct chats) */
+  online?: boolean;
   /** expo-router singleton — supports push/replace/navigate with typed hrefs */
   router: typeof router;
 };

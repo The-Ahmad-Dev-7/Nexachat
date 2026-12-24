@@ -64,6 +64,29 @@ export const pickChatVideo = (): Promise<string | null> =>
     quality: 1,
   });
 
+/** Opens the camera and returns the captured photo uri, or null. */
+export const takeChatPhoto = async (): Promise<string | null> => {
+  try {
+    const permission = await ImagePicker.requestCameraPermissionsAsync();
+    if (!permission.granted) {
+      Alert.alert("Permission Required", "Permission to use the camera is required.");
+      return null;
+    }
+    const result = await ImagePicker.launchCameraAsync({
+      mediaTypes: ["images"],
+      quality: 0.9,
+    });
+    if (!result.canceled && result.assets.length > 0) {
+      return result.assets[0].uri;
+    }
+    return null;
+  } catch (error) {
+    console.log("Camera error:", error);
+    Alert.alert("Error", "Unable to open the camera.");
+    return null;
+  }
+};
+
 /** Writes a remote media URL to a local cache file and returns its path. */
 const downloadToFile = async (
   url: string,

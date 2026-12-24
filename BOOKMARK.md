@@ -8,7 +8,7 @@
 | 3 | Welcome | ✅ (not run on device) |
 | 4 | Register | ✅ (not run on device) |
 | 5 | Login | ✅ (not run on device) |
-| 6 | Home | ☐ |
+| 6 | Home | ✅ (not run on device) |
 | 7 | Unread badges, online presence, list previews | ☐ |
 | 8 | Chat | ☐ |
 | 9 | New Chat | ☐ |
@@ -57,5 +57,14 @@
 - Removed from these screens: old FieldShell shapes, teal/purple gradients.
 - Unverified on device: keyboard behaviour on small phones, field/circle proportions.
 
+## Task 6 notes
+- `home.tsx` rewritten on ScreenWrapper(padBottom=false): logo+NexaChat header with camera + menu, SearchField, story row (Me with + badge opens New Chat/Group, then 5 recent contacts with caramel rings -> chat), chips All/Direct/Groups (default All; search filters the selected chip), FlatList rows, FloatingTabBar (isRoot, + opens New Chat, or New Group when Groups chip is on). List bottom padding = useBottomClearance().
+- Reads route param `filter` ('groups'|'all') from the tab bar and sets the chip. Chip Groups => tab 'groups' active.
+- Socket handlers (getconversation/newConversation/newMessage), focus refresh, avatar-press params all kept as-is.
+- Menu (New Chat, New Group, Settings): small glass dropdown under the header. Camera: `takeChatPhoto()` (new, in mediaService) -> `ReadyToUploadMedia` -> ForwardPicker (existing; it emits newMessage). Camera spinner on the button while uploading.
+- `conversationList.tsx` rewritten: avatar, name, preview, time (now/N min/h:mm A/MMM D), hairline dividers, unread badge + online dot (render when `unreadCount` / `online` are provided: Task 7 supplies them). Already fixed the `attatchment` typo: previews show '📷 Photo' / '🎥 Video'. Removed the console.log that dumped every conversation. Group preview sender-name prefix still TODO (Task 7, needs backend check).
+- Removed: 'Let's Stay Connected', the gear, the Direct/Groups segmented tabs, gradient overlay.
+- Camera needs a real device (emulator camera is flaky). Not yet run anywhere.
+
 ## Next step
-Task 6: Home.
+Task 7: backend unread + presence + tests; group preview prefix.
