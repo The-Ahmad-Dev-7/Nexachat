@@ -145,5 +145,10 @@ Fixed in this pass: BackendStatusBanner now sits below `insets.top` (was top:0 +
 - Switch track is the native RN Switch in solid caramel (#D58E50), not the gradient track from the mock.
 - Not run on a device. Haptics need a real phone.
 
+## Task 15 notes
+- About design added to the same canvas (https://claude.ai/artifact/2FtmSwPkHvQ7ozBJ1Wnsjj), not visually checked by me. Same content/order as `Aboutinfo.tsx`, recoloured.
+- Found in the current About code: back button calls `navigation.goBack()` (no `navigation` prop under expo-router: would crash); uses RN `SafeAreaView` (no Android inset); hardcoded 'Version 2.0.0'; not registered in `_layout.tsx` (opens as a normal push).
+- Waiting for approval of About. Then Forward picker design, then Groups tab page (one at a time). Also ask: chat reactions + stacked photo gallery.
+
 ## Next step
-Task 15 (needs approval, one screen design at a time): About (`Aboutinfo.tsx`), Forward picker (`ForwardPicker.tsx`), new Groups tab page; also ask about chat reactions + photo stack. Task 2 icons still need nexachat-logo.png.
+On approval of About: build it. Then show the Forward picker design.
