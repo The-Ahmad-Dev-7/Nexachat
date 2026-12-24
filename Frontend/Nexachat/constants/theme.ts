@@ -199,3 +199,62 @@ export const radius = {
   half: 100,
   full: 200,
 };
+
+
+// ===== Mocha & caramel design system (redesign) =====
+export const mocha = {
+  // screen background gradient
+  bg: ["#856152", "#5C463F", "#3F3231", "#4A352C", "#2A1812", "#1A0D08", "#0E0707"] as const,
+  bgLocations: [0, 0.16, 0.32, 0.5, 0.68, 0.85, 1] as const,
+  // dark sheet
+  sheet: ["#22130D", "#160B08", "#0E0707"] as const,
+  // caramel button
+  caramel: ["#F6BC85", "#D58E50", "#B9692F"] as const,
+  caramelLocations: [0, 0.55, 1] as const,
+  onCaramel: "#1A0D08",
+  // light accents
+  accentLight: "#F3D2B3",
+  accentMid: "#E59A58",
+  accent: "#F0AC70",
+  // glass
+  glassFill: "#ffffff12",
+  glassBorder: "#ffffff14",
+  glassBorderCaramel: "#D58E5066",
+  circle: "#8A4F30",
+  // text
+  text: "#FFFFFF",
+  textMuted: "rgba(255,255,255,0.62)",
+  textFaint: "rgba(255,255,255,0.38)",
+  // chat
+  chatBg: ["#837372", "#6E5450", "#5A3A30", "#422722", "#161111"] as const,
+  chatGlow: "#986952",
+  // status
+  online: "#F0AC70",
+  badge: "#E5484D",
+};
+
+export const fonts = {
+  regular: "Manrope_400Regular",
+  medium: "Manrope_500Medium",
+  semibold: "Manrope_600SemiBold",
+  bold: "Manrope_700Bold",
+  extrabold: "Manrope_800ExtraBold",
+};
+
+/** Maps a CSS-style fontWeight to the matching loaded Manrope face. */
+export const fontFor = (w?: string | number): string => {
+  const n = Number(w ?? 400);
+  if (n >= 800) return fonts.extrabold;
+  if (n >= 700) return fonts.bold;
+  if (n >= 600) return fonts.semibold;
+  if (n >= 500) return fonts.medium;
+  return fonts.regular;
+};
+
+/** Layout constants shared by the floating tab bar and the screens that clear it. */
+export const tabBarMetrics = {
+  height: VerticalScale(64),
+  gap: VerticalScale(12),
+  sideMargin: scale(16),
+  plusSize: VerticalScale(56),
+};

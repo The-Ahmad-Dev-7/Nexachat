@@ -63,6 +63,8 @@ export type ScreenWrapperProps = {
   style?: ViewStyle;
   children?: ReactNode;
   isModal?: Boolean;
+  /** false on screens that own their bottom area (tab bar / pinned CTA) */
+  padBottom?: boolean;
   backgroundOpacity?: number;
   showPattren?: boolean;
 };

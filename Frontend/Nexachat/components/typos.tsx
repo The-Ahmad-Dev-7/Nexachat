@@ -1,7 +1,7 @@
 import { StyleSheet, Text, View } from "react-native";
 import React from "react";
 import { TypoProps } from "@/types";
-import { colors } from "@/constants/theme";
+import { colors, fontFor } from "@/constants/theme";
 import { VerticalScale } from "@/utils/styling";
 
 const Typos = ({
@@ -15,7 +15,8 @@ const Typos = ({
   const textStyle = {
     fontSize: VerticalScale(size),
     color,
-    fontWeight,
+    // Manrope ships one file per weight; fontWeight is mapped to the face
+    fontFamily: fontFor(fontWeight),
   };
   return (
     <Text style={[textStyle, style]} {...textProps}>

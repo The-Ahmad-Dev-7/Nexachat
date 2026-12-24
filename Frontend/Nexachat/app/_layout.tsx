@@ -3,8 +3,25 @@ import React from "react";
 import { Stack } from "expo-router";
 import { AuthProvider } from "@/context/authcontext";
 import BackendStatusBanner from "@/components/BackendStatusBanner";
+import {
+  useFonts,
+  Manrope_400Regular,
+  Manrope_500Medium,
+  Manrope_600SemiBold,
+  Manrope_700Bold,
+  Manrope_800ExtraBold,
+} from "@expo-google-fonts/manrope";
 
 const RootLayout = () => {
+  const [fontsLoaded, fontError] = useFonts({
+    Manrope_400Regular,
+    Manrope_500Medium,
+    Manrope_600SemiBold,
+    Manrope_700Bold,
+    Manrope_800ExtraBold,
+  });
+  // Hold the first frame until Manrope is ready (or failed: fall back to system font)
+  if (!fontsLoaded && !fontError) return null;
   return (
     <AuthProvider>
       {/* Slides down when the backend can't be reached */}
