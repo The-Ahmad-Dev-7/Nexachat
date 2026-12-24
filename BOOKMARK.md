@@ -14,7 +14,7 @@
 | 9 | New Chat | ✅ (not run on device) |
 | 10 | New Group | ✅ (not run on device) |
 | 11 | Profile | ✅ (not run on device; Android blur unverified) |
-| 12 | Edit Info | ☐ |
+| 12 | Edit Info | ✅ (not run on device) |
 | 13 | Final verification | ☐ |
 | 14 | App Settings design and build (NEEDS APPROVAL) | ☐ |
 | 15 | Remaining screens (NEEDS APPROVAL) | ☐ |
@@ -96,5 +96,10 @@
 - No message/media statistics added.
 - Still to verify on a phone: Android blur look, tab bar clearance on 3-button vs gesture nav.
 
+## Task 12 notes
+- `profileModel.tsx` live code rewritten, logic unchanged (load user, socket UpdatedProfile, gallery pick + `ReadyToUploadFile`, name validation, logout confirm). Hero shorter (`VerticalScale(175)`) with #8A4F30 circles; dark sheet (#22130D, #160B08, #0E0707); glass rings around the avatar; name on a caramel plate (a plain gradient View behind dark text: a real design element, not a web-only artefact, so a box is expected); 'Personal Information' caramel accent bar; email read-only with lock; icon tiles; logout beside `Save Changes`; FloatingTabBar (Profile active, `nested`).
+- Insets: action row bottom padding = `useBottomClearance()` (replaces the old fixed extra 100/35). With the keyboard open the tab bar is hidden and the row sits on max(insets.bottom, 10). KeyboardAvoidingView pads on iOS only (Android is windowSoftInputMode resize).
+- Tapping Profile on the nested tab bar goes back to the Profile screen; other tabs close Edit Info first, then replace/dismiss.
+
 ## Next step
-Task 12: Edit Info (profileModel.tsx).
+Task 13: final verification.
