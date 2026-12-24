@@ -4,6 +4,7 @@ import { useVideoPlayer, VideoView } from "expo-video";
 import * as Icon from "phosphor-react-native";
 
 import { scale, VerticalScale } from "@/utils/styling";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 /*
  * ============================================================
@@ -21,6 +22,7 @@ interface VideoPlayerModalProps {
 }
 
 const VideoPlayerModal = ({ source, onClose }: VideoPlayerModalProps) => {
+  const insets = useSafeAreaInsets();
   // expo-video accepts `null` as an "empty" source.
   const player = useVideoPlayer((source ?? null) as any);
 
@@ -48,7 +50,7 @@ const VideoPlayerModal = ({ source, onClose }: VideoPlayerModalProps) => {
         {source && (
           <View style={styles.playerCard}>
             <Pressable
-              style={styles.closeButton}
+              style={[styles.closeButton, { top: insets.top + VerticalScale(12) }]}
               onPress={onClose}
               hitSlop={10}
             >

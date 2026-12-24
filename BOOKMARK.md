@@ -10,7 +10,7 @@
 | 5 | Login | ✅ (not run on device) |
 | 6 | Home | ✅ (not run on device) |
 | 7 | Unread badges, online presence, list previews | ✅ backend tests pass; UI not run on device |
-| 8 | Chat | ☐ |
+| 8 | Chat | ✅ (not run on device) |
 | 9 | New Chat | ☐ |
 | 10 | New Group | ☐ |
 | 11 | Profile | ☐ |
@@ -73,5 +73,14 @@
 - Caveat: presence/unread live in the Socket.IO server's memory-adapter rooms. On a serverless host (hosted Vercel URL) sockets do not persist, so this only fully works on a long-running server. Verify where the app's socket actually connects.
 - Pre-existing oddity left alone: Chatting shows an 'Error: Message belongs to another conversation' alert if a message for ANOTHER chat arrives while a chat is open (it listens to the global newMessage event). Worth fixing (should ignore silently).
 
+## Task 8 notes
+- New `ChatBackground` (linear gradient #837372..#161111 + SVG radial glow #986952), restyled `GlassCardContainer` (glass header: back, ringed avatar, name, subtitle = group members' first names or 'Online', video + call), bubbles in `messagesContent` (received dark/translucent with caramel border + caramel sender name, sent caramel), centred time labels between clusters (>10 min or new day) replace per-bubble timestamps.
+- Composer: pill input with camera icon (takes a photo -> composer attachment), round caramel +. `+` opens a Photo/Video menu; it turns into a send button when there is text or a selected attachment; a preview chip with remove (x) shows the selected media; spinner while uploading.
+- FIX: `handleDeleteMessage` now sends `Authorization: Bearer <access token>` (retries once after `refreshAccessToken()` on 401).
+- Fixed while here: header video/call icons were wired to each other's handlers (both still just console.log: calls are not built).
+- Kept: keyboard listeners and composer translateY/inset logic, long-press actions (Forward / Save / Delete), fullscreen image viewer + shared VideoPlayerModal. Insets: image viewer padded by live insets; video viewer close button uses insets.top instead of a fixed 45.
+- Not built (per brief): stacked photo gallery + emoji reactions (see Task 15 questions).
+- DEVICE CHECK NEEDED: the Android composer uses a keyboard-height translateY AND app.json has softwareKeyboardLayoutMode 'resize'. If the composer floats too high with the keyboard open, that pre-existing double-shift is the cause.
+
 ## Next step
-Task 8: Chat.
+Task 9: New Chat (NewUserConversationModel isGroup=0).

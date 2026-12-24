@@ -8,10 +8,9 @@ import {
 } from "react-native";
 import React from "react";
 import { Image } from "expo-image";
-import moment from "moment";
 import * as Icon from "phosphor-react-native";
 
-import { radius } from "@/constants/theme";
+import { fonts, mocha, radius } from "@/constants/theme";
 import { scale, VerticalScale } from "@/utils/styling";
 import { MessageProps } from "@/types";
 import { useAuth } from "@/context/authcontext";
@@ -61,10 +60,6 @@ const MessagesContent = ({
   const attachmentType: "image" | "video" =
     item.attachmentType === "video" ? "video" : "image";
   const isVideo = attachmentType === "video";
-
-  const formattedDate = moment(item.createdAt).isSame(moment(), "day")
-    ? moment(item.createdAt).format("h:mm A")
-    : moment(item.createdAt).format("MMM D, h:mm A");
 
   const isMe = currentUser?.id === item?.sender?.id;
 
@@ -128,9 +123,9 @@ const MessagesContent = ({
       >
         {!isMe && !isDirect && (
           <Typos
-            size={10}
+            size={11}
             fontWeight="600"
-            color="rgba(255,255,255,0.78)"
+            color={mocha.accent}
           >
             {item.sender?.name}
           </Typos>
@@ -195,23 +190,15 @@ const MessagesContent = ({
         {/* TEXT CONTENT */}
         {item.content && (
           <Typos
-            color="rgba(255,255,255,0.88)"
+            color={isMe ? mocha.onCaramel : "#FFFFFF"}
             size={15}
-            fontWeight="600"
+            fontWeight="500"
             style={styles.messageText}
           >
             {item.content}
           </Typos>
         )}
 
-        <Typos
-          size={10}
-          fontWeight="400"
-          color="rgba(255,255,255,0.52)"
-          style={styles.timestamp}
-        >
-          {formattedDate}
-        </Typos>
       </Pressable>
     </View>
   );
@@ -238,24 +225,25 @@ const styles = StyleSheet.create({
   },
   messageBubble: {
     maxWidth: "100%",
-    paddingHorizontal: scale(10),
-    paddingVertical: VerticalScale(7),
-    borderRadius: VerticalScale(10),
+    paddingHorizontal: scale(16),
+    paddingVertical: VerticalScale(10),
+    borderRadius: VerticalScale(22),
+    borderWidth: 1,
     gap: VerticalScale(3),
   },
+  // sent: caramel
   myBubble: {
-    backgroundColor: "rgba(84,79,105,0.72)",
-    borderTopRightRadius: VerticalScale(4),
+    backgroundColor: "#B87B4B",
+    borderColor: "#E9B98C",
   },
+  // received: translucent dark with a caramel border
   theirBubble: {
-    backgroundColor: "rgba(90,90,98,0.42)",
-    borderTopLeftRadius: VerticalScale(4),
+    backgroundColor: "rgba(52,30,22,0.72)",
+    borderColor: mocha.glassBorderCaramel,
   },
   messageText: {
-    lineHeight: VerticalScale(16),
-  },
-  timestamp: {
-    alignSelf: "flex-end",
+    lineHeight: VerticalScale(20),
+    fontFamily: fonts.medium,
   },
   attachment: {
     height: VerticalScale(220),

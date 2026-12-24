@@ -23,13 +23,18 @@ import * as Icon from "phosphor-react-native";
 
 // Constants
 import { API_URL } from "@/constants/config";
-import { colors } from "@/constants/theme";
+import { fonts, mocha } from "@/constants/theme";
 
 // Components
 import GlassCardContainer from "@/components/GlassCardContainer";
 import MessagesContent from "@/components/messagesContent";
 import VideoPlayerModal from "@/components/VideoPlayerModal";
-import Input from "@/components/Input";
+import ChatBackground from "@/components/ChatBackground";
+import moment from "moment";
+import { usePresence } from "@/socket/presence";
+import { getAccessToken } from "@/services/tokenStore";
+import { refreshAccessToken } from "@/services/authservices";
+import { ActivityIndicator, Pressable, Text, TextInput } from "react-native";
 
 // Context
 import { useAuth } from "@/context/authcontext";
@@ -43,6 +48,7 @@ import {
   pickChatImage,
   pickChatVideo,
   saveToGallery,
+  takeChatPhoto,
 } from "@/services/mediaService";
 
 // Socket
@@ -81,6 +87,8 @@ const Chatting = () => {
   } | null>(null);
 
   const [loading, setLoading] = useState(false);
+  const [attachMenuOpen, setAttachMenuOpen] = useState(false);
+  const onlineIds = usePresence();
   const [messages, setMessages] = useState<MessageProps[]>([]);
 
   const [keyboardHeight, setKeyboardHeight] = useState(0);
@@ -218,15 +226,24 @@ const Chatting = () => {
         `Sending DELETE request to: ${API_URL}/api/messages/${messageId}`
       );
 
-      const response = await fetch(
-        `${API_URL}/api/messages/${messageId}`,
-        {
+      const sendDelete = (token: string | null) =>
+        fetch(`${API_URL}/api/messages/${messageId}`, {
           method: "DELETE",
           headers: {
             "Content-Type": "application/json",
+            ...(token ? { Authorization: `Bearer ${token}` } : {}),
           },
+        });
+
+      let response = await sendDelete(await getAccessToken());
+
+      // access token expired: refresh once and retry
+      if (response.status === 401) {
+        const refreshed = await refreshAccessToken();
+        if (refreshed?.token) {
+          response = await sendDelete(refreshed.token);
         }
-      );
+      }
 
       const data = await response.json();
 
@@ -263,6 +280,14 @@ const Chatting = () => {
 
   const pickImage = async () => {
     const uri = await pickChatImage();
+
+    if (uri) {
+      setSelectedMedia({ uri, type: "image" });
+    }
+  };
+
+  const takePhoto = async () => {
+    const uri = await takeChatPhoto();
 
     if (uri) {
       setSelectedMedia({ uri, type: "image" });
@@ -322,6 +347,31 @@ const Chatting = () => {
       name ||
       "Chat"
     : name || "Conversation";
+
+  // header status line: members for groups, presence for direct chats
+  const headerSubtitle = isDirect
+    ? otherparticipants && onlineIds.has(String(otherparticipants._id))
+      ? "Online"
+      : ""
+    : participants
+        .filter((p: any) => String(p?._id) !== String(currentUser?.id))
+        .map((p: any) => String(p?.name ?? "").split(" ")[0])
+        .filter(Boolean)
+        .join(", ");
+
+  const canSend = message.trim().length > 0 || !!selectedMedia;
+
+  // centred time label above a message when it starts a new cluster
+  const separatorFor = (index: number): string | null => {
+    const current = messages[index];
+    const older = messages[index + 1]; // list is newest-first
+    if (!current) return null;
+    const at = moment(current.createdAt);
+    if (older && at.diff(moment(older.createdAt), "minutes") < 10 && at.isSame(older.createdAt, "day")) {
+      return null;
+    }
+    return at.isSame(moment(), "day") ? at.format("h:mm A") : at.format("MMM D, h:mm A");
+  };
 
   /* =====================================================
       SEND MESSAGE
@@ -406,6 +456,7 @@ const Chatting = () => {
       LAYOUT METRICS
   ===================================================== */
 
+  // live insets: 3-button nav, gesture bar and keyboard all flow through here
   const normalBottomInset = Math.max(
     insets.bottom,
     Platform.OS === "android"
@@ -431,19 +482,7 @@ const Chatting = () => {
   ===================================================== */
 
   return (
-    <LinearGradient
-      colors={[
-        "rgba(110, 150, 180, 0.97)",
-        "rgba(186,186,202,0.96)",
-        "rgba(155,150,179,0.96)",
-        "rgba(125,119,153,0.97)",
-        "rgba(121,159,164,0.97)",
-      ]}
-      locations={[0, 0.25, 0.55, 0.78, 1]}
-      start={{ x: 0.15, y: 0 }}
-      end={{ x: 0.85, y: 1 }}
-      style={styles.background}
-    >
+    <ChatBackground>
       <StatusBar
         barStyle="light-content"
         translucent
@@ -465,89 +504,63 @@ const Chatting = () => {
             Platform.OS === "ios" ? 14 : 0
           }
         >
-          {/* =========================
-              FLOATING HEADER
-          ========================= */}
-
+          {/* FLOATING HEADER */}
           <View style={styles.headerPosition}>
             <GlassCardContainer
               name={ConversationName}
+              subtitle={headerSubtitle}
               avatar={conversationOfAvatar}
               isGroup={type === "group"}
-              onVideoPress={() =>
-                console.log(
-                  "Video call pressed"
-                )
-              }
-              onCallPress={() =>
-                console.log(
-                  "Audio call pressed"
-                )
-              }
+              onVideoPress={() => console.log("Video call pressed")}
+              onCallPress={() => console.log("Audio call pressed")}
             />
           </View>
 
-          {/* =========================
-              CHAT CONTAINER
-          ========================= */}
-
+          {/* CHAT CONTAINER */}
           <View style={styles.chatContainer}>
             <View style={styles.listContainer}>
               <FlatList
                 data={messages}
                 inverted
                 style={styles.flatList}
-                showsVerticalScrollIndicator={
-                  false
-                }
+                showsVerticalScrollIndicator={false}
                 keyboardShouldPersistTaps="handled"
                 keyboardDismissMode={
-                  Platform.OS === "ios"
-                    ? "interactive"
-                    : "on-drag"
+                  Platform.OS === "ios" ? "interactive" : "on-drag"
                 }
-                contentContainerStyle={
-                  styles.messagesContent
-                }
-                renderItem={({ item }) => (
-                  <MessagesContent
-                    item={item}
-                    isDirect={isDirect}
-                    onDeleteMessage={
-                      handleDeleteMessage
-                    }
-                    onOpenMedia={(mediaUrl, mediaType) =>
-                      setViewer({ uri: mediaUrl, type: mediaType })
-                    }
-                    onForwardMedia={(mediaUrl, mediaType) =>
-                      router.push({
-                        // @ts-expect-error runtime string route; typed-routes
-                        // registry regenerates on the next `expo start`
-                        pathname: "/(main)/ForwardPicker",
-                        params: {
-                          mediaUrl,
-                          mediaType,
-                        },
-                      })
-                    }
-                    onSaveToGallery={saveToGallery}
-                  />
-                )}
-                keyExtractor={(
-                  item,
-                  index
-                ) =>
-                  item._id ??
-                  `message-${index}`
-                }
+                contentContainerStyle={styles.messagesContent}
+                renderItem={({ item, index }) => {
+                  const label = separatorFor(index);
+                  return (
+                    <View>
+                      {label && <Text style={styles.timeLabel}>{label}</Text>}
+                      <MessagesContent
+                        item={item}
+                        isDirect={isDirect}
+                        onDeleteMessage={handleDeleteMessage}
+                        onOpenMedia={(mediaUrl, mediaType) =>
+                          setViewer({ uri: mediaUrl, type: mediaType })
+                        }
+                        onForwardMedia={(mediaUrl, mediaType) =>
+                          router.push({
+                            // @ts-expect-error typed-routes registry regenerates on next expo start
+                            pathname: "/(main)/ForwardPicker",
+                            params: {
+                              mediaUrl,
+                              mediaType,
+                            },
+                          })
+                        }
+                        onSaveToGallery={saveToGallery}
+                      />
+                    </View>
+                  );
+                }}
+                keyExtractor={(item, index) => item._id ?? `message-${index}`}
               />
             </View>
 
-            {/* =========================
-                FULLSCREEN MEDIA VIEWER
-                (one instance serves every bubble)
-            ========================= */}
-
+            {/* FULLSCREEN MEDIA VIEWER (one instance serves every bubble) */}
             <VideoPlayerModal
               source={viewer?.type === "video" ? viewer.uri : null}
               onClose={() => setViewer(null)}
@@ -557,9 +570,15 @@ const Chatting = () => {
               visible={viewer?.type === "image"}
               transparent
               animationType="fade"
+              statusBarTranslucent
               onRequestClose={() => setViewer(null)}
             >
-              <View style={styles.viewerBackground}>
+              <View
+                style={[
+                  styles.viewerBackground,
+                  { paddingTop: insets.top, paddingBottom: insets.bottom },
+                ]}
+              >
                 <TouchableOpacity
                   style={styles.viewerBackdrop}
                   activeOpacity={1}
@@ -588,110 +607,107 @@ const Chatting = () => {
               </View>
             </Modal>
 
-            {/* =========================
-                COMPOSER
-            ========================= */}
-
+            {/* COMPOSER */}
             <View
               style={[
                 styles.footer,
                 {
-                  paddingBottom:
-                    composerBottomInset,
-
-                  transform: [
-                    {
-                      translateY:
-                        -composerKeyboardOffset,
-                    },
-                  ],
+                  paddingBottom: composerBottomInset,
+                  transform: [{ translateY: -composerKeyboardOffset }],
                 },
               ]}
             >
-              <View
-                style={
-                  styles.composerWrapper
-                }
-              >
-                <Input
-                  value={message}
-                  onChangeText={setMessage}
-                  placeholder="Your Message..."
-                  containerStyle={
-                    styles.inputContainer
-                  }
-                  inputStyle={
-                    styles.inputText
-                  }
-                  multiline
-                  icon={
-                    <TouchableOpacity
-                      onPress={
-                        selectedMedia?.type === "video"
-                          ? pickVideo
-                          : pickImage
-                      }
-                      activeOpacity={0.7}
-                      style={styles.attachButton}
-                    >
-                      {selectedMedia?.type === "image" ? (
-                        <Image
-                          source={{ uri: selectedMedia.uri }}
-                          style={styles.selectedFile}
-                        />
-                      ) : selectedMedia?.type === "video" ? (
-                        <View
-                          style={
-                            styles.selectedVideoBadge
-                          }
-                        >
-                          <Icon.VideoCameraIcon
-                            size={17}
-                            color="#FFFFFF"
-                            weight="fill"
-                          />
-                        </View>
-                      ) : (
-                        <Icon.PlusIcon
-                          size={19}
-                          color="rgba(255,255,255,0.70)"
-                          weight="regular"
-                        />
-                      )}
-                    </TouchableOpacity>
-                  }
-                />
+              {/* attachment preview */}
+              {selectedMedia && (
+                <View style={styles.previewRow}>
+                  <View style={styles.previewChip}>
+                    {selectedMedia.type === "image" ? (
+                      <Image source={{ uri: selectedMedia.uri }} style={styles.previewThumb} />
+                    ) : (
+                      <View style={[styles.previewThumb, styles.previewVideo]}>
+                        <Icon.VideoCameraIcon size={20} color={mocha.accentLight} weight="fill" />
+                      </View>
+                    )}
+                    <Text style={styles.previewText}>
+                      {selectedMedia.type === "image" ? "Photo" : "Video"} ready to send
+                    </Text>
+                    <Pressable hitSlop={10} onPress={() => setSelectedMedia(null)}>
+                      <Icon.XCircleIcon size={22} color={mocha.textMuted} weight="fill" />
+                    </Pressable>
+                  </View>
+                </View>
+              )}
 
-                <TouchableOpacity
-                  style={[
-                    styles.sendButton,
-                    message.length > 0 && {
-                      backgroundColor:
-                        colors.sendButtonbg,
-                    },
-                  ]}
-                  onPress={SendChat}
-                >
-                  <Icon.PaperPlaneTiltIcon
-                    size={VerticalScale(22)}
-                    color={
-                      message.length > 0
-                        ? colors.black
-                        : colors.white
-                    }
-                    weight={
-                      message.length > 0
-                        ? "fill"
-                        : "regular"
-                    }
+              {/* + menu: photo or video */}
+              {attachMenuOpen && !canSend && (
+                <View style={styles.attachMenu}>
+                  <Pressable
+                    style={styles.attachItem}
+                    onPress={() => {
+                      setAttachMenuOpen(false);
+                      void pickImage();
+                    }}
+                  >
+                    <Icon.ImageIcon size={18} color={mocha.accentLight} />
+                    <Text style={styles.attachText}>Photo</Text>
+                  </Pressable>
+                  <Pressable
+                    style={styles.attachItem}
+                    onPress={() => {
+                      setAttachMenuOpen(false);
+                      void pickVideo();
+                    }}
+                  >
+                    <Icon.VideoCameraIcon size={18} color={mocha.accentLight} />
+                    <Text style={styles.attachText}>Video</Text>
+                  </Pressable>
+                </View>
+              )}
+
+              <View style={styles.composerWrapper}>
+                <View style={styles.pill}>
+                  <TextInput
+                    value={message}
+                    onChangeText={setMessage}
+                    placeholder="Type here"
+                    placeholderTextColor={mocha.textFaint}
+                    selectionColor={mocha.accent}
+                    multiline
+                    style={styles.inputText}
+                    onFocus={() => setAttachMenuOpen(false)}
                   />
-                </TouchableOpacity>
+                  <Pressable
+                    hitSlop={10}
+                    onPress={() => {
+                      setAttachMenuOpen(false);
+                      void takePhoto();
+                    }}
+                    accessibilityLabel="Take a photo"
+                  >
+                    <Icon.CameraIcon size={VerticalScale(22)} color={mocha.accentLight} />
+                  </Pressable>
+                </View>
+
+                <Pressable
+                  style={({ pressed }) => [styles.roundButton, pressed && { opacity: 0.85 }]}
+                  disabled={loading}
+                  onPress={() => (canSend ? SendChat() : setAttachMenuOpen((o) => !o))}
+                  accessibilityLabel={canSend ? "Send" : "Attach"}
+                >
+                  {loading ? (
+                    <ActivityIndicator color={mocha.onCaramel} />
+                  ) : canSend ? (
+                    <Icon.PaperPlaneTiltIcon size={VerticalScale(24)} color={mocha.onCaramel} weight="fill" />
+                  ) : (
+                    <Icon.PlusIcon size={VerticalScale(26)} color={mocha.onCaramel} weight="bold" />
+                  )}
+                </Pressable>
               </View>
             </View>
           </View>
         </KeyboardAvoidingView>
       </SafeAreaView>
-    </LinearGradient>
+    </ChatBackground>
   );
 };
 
@@ -702,11 +718,6 @@ export default Chatting;
 ===================================================== */
 
 const styles = StyleSheet.create({
-  background: {
-    flex: 1,
-    width: "100%",
-  },
-
   safeArea: {
     flex: 1,
   },
@@ -717,26 +728,20 @@ const styles = StyleSheet.create({
   },
 
   headerPosition: {
-    width: "100%",
-    paddingHorizontal: scale(10),
-    paddingTop: VerticalScale(4),
+    paddingHorizontal: scale(14),
+    paddingTop: VerticalScale(6),
     paddingBottom: VerticalScale(6),
     zIndex: 20,
-    backgroundColor: "transparent",
-    flexShrink: 0,
   },
 
   chatContainer: {
     flex: 1,
     minHeight: 0,
-    width: "100%",
-    backgroundColor: "transparent",
   },
 
   listContainer: {
     flex: 1,
     minHeight: 0,
-    width: "100%",
   },
 
   flatList: {
@@ -750,67 +755,89 @@ const styles = StyleSheet.create({
     gap: VerticalScale(8),
   },
 
+  timeLabel: {
+    alignSelf: "center",
+    color: mocha.textMuted,
+    fontFamily: fonts.medium,
+    fontSize: VerticalScale(12),
+    marginVertical: VerticalScale(8),
+  },
+
   footer: {
-    width: "100%",
     paddingHorizontal: scale(14),
     paddingTop: VerticalScale(6),
-    backgroundColor: "transparent",
-    flexShrink: 0,
     position: "relative",
   },
+
+  previewRow: { marginBottom: VerticalScale(8) },
+  previewChip: {
+    alignSelf: "flex-start",
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    padding: 6,
+    paddingRight: 12,
+    borderRadius: 18,
+    backgroundColor: "rgba(40,22,16,0.8)",
+    borderWidth: 1,
+    borderColor: mocha.glassBorderCaramel,
+  },
+  previewThumb: { width: VerticalScale(44), height: VerticalScale(44), borderRadius: 12 },
+  previewVideo: { alignItems: "center", justifyContent: "center", backgroundColor: "rgba(213,142,80,0.2)" },
+  previewText: { color: "#FFFFFF", fontFamily: fonts.medium, fontSize: 13 },
+
+  attachMenu: {
+    alignSelf: "flex-end",
+    marginBottom: VerticalScale(8),
+    borderRadius: 18,
+    paddingVertical: 4,
+    backgroundColor: "rgba(34,19,13,0.96)",
+    borderWidth: 1,
+    borderColor: mocha.glassBorderCaramel,
+  },
+  attachItem: { flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 16, paddingVertical: 11 },
+  attachText: { color: "#FFFFFF", fontFamily: fonts.semibold, fontSize: 14 },
 
   composerWrapper: {
-    width: "100%",
-    position: "relative",
-    justifyContent: "center",
-    alignItems: "center",
+    flexDirection: "row",
+    alignItems: "flex-end",
+    gap: 10,
   },
 
-  inputContainer: {
+  pill: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
     minHeight: VerticalScale(54),
-    maxHeight: VerticalScale(110),
-    width: "100%",
-    marginTop: 0,
-    paddingLeft: scale(13),
-    paddingRight: scale(58),
-    backgroundColor:
-      "rgba(8,8,11,0.94)",
-    borderWidth: 0.95,
-    borderColor:
-      "rgba(255,255,255,0.16)",
-    borderRadius: VerticalScale(28),
-    gap: scale(8),
-    justifyContent: "center",
+    maxHeight: VerticalScale(120),
+    paddingLeft: scale(18),
+    paddingRight: scale(16),
+    borderRadius: VerticalScale(27),
+    backgroundColor: "rgba(40,22,16,0.55)",
+    borderWidth: 1,
+    borderColor: mocha.glassBorderCaramel,
   },
 
   inputText: {
+    flex: 1,
     color: "#FFFFFF",
-    fontSize: VerticalScale(14),
-    paddingVertical: VerticalScale(6),
-    textAlignVertical: "top",
+    fontFamily: fonts.medium,
+    fontSize: VerticalScale(15),
+    paddingVertical: VerticalScale(8),
+    textAlignVertical: "center",
     includeFontPadding: false,
   },
 
-  attachButton: {
-    width: VerticalScale(34),
-    height: VerticalScale(34),
-    justifyContent: "center",
+  roundButton: {
+    width: VerticalScale(54),
+    height: VerticalScale(54),
+    borderRadius: VerticalScale(27),
     alignItems: "center",
-  },
-
-  selectedFile: {
-    width: VerticalScale(34),
-    height: VerticalScale(34),
-    borderRadius: VerticalScale(17),
-  },
-
-  selectedVideoBadge: {
-    width: VerticalScale(34),
-    height: VerticalScale(34),
-    borderRadius: VerticalScale(17),
-    backgroundColor: "rgba(68,68,74,0.96)",
     justifyContent: "center",
-    alignItems: "center",
+    backgroundColor: "#C98B58",
+    borderWidth: 1,
+    borderColor: "#F0C49A",
   },
 
   viewerBackground: {
@@ -851,46 +878,4 @@ const styles = StyleSheet.create({
     height: "100%",
     minHeight: VerticalScale(320),
   },
-
-  sendButton: {
-    position: "absolute",
-    right: scale(6),
-    alignSelf: "center",
-    width: VerticalScale(42),
-    height: VerticalScale(42),
-    borderRadius: VerticalScale(21),
-    backgroundColor:
-      "rgba(68,68,74,0.96)",
-    justifyContent: "center",
-    alignItems: "center",
-    borderWidth: 1,
-    borderColor:
-      "rgba(255,255,255,0.12)",
-  },
 });
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
