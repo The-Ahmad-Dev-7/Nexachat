@@ -13,7 +13,7 @@
 | 8 | Chat | ✅ (not run on device) |
 | 9 | New Chat | ✅ (not run on device) |
 | 10 | New Group | ✅ (not run on device) |
-| 11 | Profile | ☐ |
+| 11 | Profile | ✅ (not run on device; Android blur unverified) |
 | 12 | Edit Info | ☐ |
 | 13 | Final verification | ☐ |
 | 14 | App Settings design and build (NEEDS APPROVAL) | ☐ |
@@ -90,5 +90,11 @@
 - FloatingTabBar: tapping Chats/Groups from a modal screen now goes back to Home (previously a no-op when it was the 'active' tab).
 - Privacy note (pre-existing): `getcontacts` returns EVERY registered user's name/email to every user.
 
+## Task 11 notes
+- `profileDashboard.tsx`: layout unchanged. Background = #856152, #3F3231, #4A352C, #2A1812, #0E0707 (navy tint overlay removed), glow orb rgba(213,142,80,0.30). The two tilted cards behind the avatar stay clear frosted glass (white 8% fill, 32% border; BlurView + dimezisBlurView kept). Status & Quick Contacts card and four tiles recoloured (warm glass, caramel badges replacing the green/violet ones, caramel ring on contacts, dashed caramel Add), palette button now dark with a caramel border (was navy-icon on white), Manrope fonts.
+- Old bottom bar (Home/Search/Profile/Settings with fixed 64px + inset math, and a Settings button that pushed Profile onto itself) replaced by the shared FloatingTabBar (Profile active, no +). Scroll padding = `useBottomClearance()` (was insets.bottom + 90).
+- No message/media statistics added.
+- Still to verify on a phone: Android blur look, tab bar clearance on 3-button vs gesture nav.
+
 ## Next step
-Task 11: Profile (profileDashboard.tsx).
+Task 12: Edit Info (profileModel.tsx).

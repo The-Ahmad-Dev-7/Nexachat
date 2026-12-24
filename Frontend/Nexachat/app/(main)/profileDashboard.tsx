@@ -3,6 +3,7 @@ import {
   Alert , 
   Platform,
   ScrollView,
+  StatusBar,
   StyleSheet,
   Text,
   TouchableOpacity,
@@ -19,7 +20,9 @@ import * as Icon from "phosphor-react-native";
 import { useRouter } from "expo-router";
 import { useFocusEffect } from "expo-router/react-navigation";
 
-import { spacingX, spacingY, radius, gradientTheme, colors } from "@/constants/theme";
+import { spacingX, spacingY, radius, fonts, mocha } from "@/constants/theme";
+import FloatingTabBar from "@/components/FloatingTabBar";
+import { useBottomClearance } from "@/hooks/useBottomClearance";
 import { VerticalScale } from "@/utils/styling";
 
 import Avatar from "@/components/Avatar";
@@ -37,6 +40,7 @@ import { ConversationProps, ResponseProps } from "@/types";
 const ProfileDashboard = () => {
   const { width } = useWindowDimensions();
   const insets = useSafeAreaInsets();
+  const bottomClearance = useBottomClearance();
   const router = useRouter();
 
   const { user: currentUser, signOut } = useAuth();
@@ -252,23 +256,16 @@ const handleLogout = () => {
 
   return (
     <View style={styles.container}>
-      {/* VIBRANT BACKGROUND GRADIENT */}
+      <StatusBar barStyle="light-content" translucent backgroundColor="transparent" />
+
+      {/* BACKGROUND GRADIENT (mocha) */}
       <LinearGradient
-        colors={[
-          gradientTheme.stop1,
-          gradientTheme.stop2,
-          gradientTheme.stop3,
-          gradientTheme.stop4,
-          gradientTheme.stop5,
-        ]}
+        colors={["#856152", "#3F3231", "#4A352C", "#2A1812", "#0E0707"]}
         locations={[0, 0.28, 0.55, 0.78, 1]}
         start={{ x: 0.5, y: 0 }}
         end={{ x: 0.5, y: 1 }}
         style={StyleSheet.absoluteFill}
       />
-
-      {/* OVERLAY TO DEEPEN COLOR & DIM FULL-SCREEN BLUR INTENSITY */}
-      <View style={styles.colorTintOverlay} />
 
       {/* AMBIENT GLOW */}
       <View
@@ -292,7 +289,7 @@ const handleLogout = () => {
             styles.scrollContent,
             {
               paddingHorizontal: spacingX._20,
-              paddingBottom: insets.bottom + S(90),
+              paddingBottom: bottomClearance,
             },
           ]}
         >
@@ -434,7 +431,7 @@ const handleLogout = () => {
                 },
               ]}
             >
-              <Icon.Palette size={S(20)} color="#0F172A" weight="fill" />
+              <Icon.Palette size={S(20)} color={mocha.accentLight} weight="fill" />
             </TouchableOpacity>
           </View>
 
@@ -537,13 +534,13 @@ const handleLogout = () => {
                     style={[
                       styles.badgeGlow,
                       {
-                        backgroundColor: "rgba(100, 245, 180, 0.25)",
+                        backgroundColor: "rgba(213,142,80,0.55)",
                       },
                     ]}
                   >
                     <Icon.ChatTeardropDots
                       size={S(14)}
-                      color="#e1e2e2"
+                      color="#FFE6CC"
                       weight="fill"
                     />
                   </View>
@@ -570,13 +567,13 @@ const handleLogout = () => {
                     style={[
                       styles.badgeGlow,
                       {
-                        backgroundColor: "rgba(153, 72, 245, 0.45)",
+                        backgroundColor: "rgba(213,142,80,0.55)",
                       },
                     ]}
                   >
                     <Icon.ChatTeardropDots
                       size={S(14)}
-                      color="#fdfbff"
+                      color="#FFE6CC"
                       weight="fill"
                     />
                   </View>
@@ -607,13 +604,13 @@ const handleLogout = () => {
                     style={[
                       styles.badgeGlow,
                       {
-                        backgroundColor: "rgba(100, 245, 180, 0.25)",
+                        backgroundColor: "rgba(213,142,80,0.55)",
                       },
                     ]}
                   >
                     <Icon.ChatTeardropDots
                       size={S(14)}
-                      color="#cad4d1"
+                      color="#FFE6CC"
                       weight="fill"
                     />
                   </View>
@@ -643,13 +640,13 @@ const handleLogout = () => {
                     style={[
                       styles.badgeGlow,
                       {
-                        backgroundColor: "rgba(215, 180, 255, 0.25)",
+                        backgroundColor: "rgba(213,142,80,0.55)",
                       },
                     ]}
                   >
                     <Icon.ArrowBendUpLeft
                       size={S(16)}
-                      color="#be231d"
+                      color="#FFE6CC"
                       weight="bold"
                     />
                   </View>
@@ -664,95 +661,8 @@ const handleLogout = () => {
         </ScrollView>
       </SafeAreaView>
 
-      {/* ====================================================== */}
-      {/* BOTTOM NAVIGATION */}
-      {/* ====================================================== */}
-
-      <View
-        style={[
-          styles.bottomBarContainer,
-          {
-            paddingBottom: insets.bottom > 0 ? insets.bottom : spacingY._10,
-
-            height:
-              VerticalScale(64) +
-              (insets.bottom > 0 ? insets.bottom : spacingY._10),
-          },
-        ]}
-      >
-        <BlurView
-          intensity={Platform.OS === "android" ? 12 : 20}
-          tint="dark"
-          experimentalBlurMethod={androidBlurMethod}
-          style={StyleSheet.absoluteFill}
-        />
-
-        {/* HOME */}
-        <TouchableOpacity
-          activeOpacity={0.7}
-          onPress={() => router.replace("/(main)/home")}
-        >
-          <NavItem
-            label="Home"
-            icon={<Icon.House size={S(22)} color="#94A3B8" />}
-          />
-        </TouchableOpacity>
-
-        {/* SEARCH */}
-        <TouchableOpacity
-          activeOpacity={0.7}
-          onPress={() => router.replace("/(main)/home")}
-        >
-          <NavItem
-            label="Search"
-            icon={<Icon.MagnifyingGlass size={S(22)} color="#94A3B8" />}
-          />
-        </TouchableOpacity>
-
-        {/* PROFILE */}
-        <NavItem
-          label="Profile"
-          active
-          icon={<Icon.User size={S(22)} color="#FFFFFF" weight="fill" />}
-        />
-
-        {/* SETTINGS */}
-        <TouchableOpacity
-          activeOpacity={0.7}
-          onPress={() => router.push("/profileDashboard")}
-        >
-          <NavItem
-            label="Settings"
-            icon={<Icon.Gear size={S(22)} color="#94A3B8" />}
-          />
-        </TouchableOpacity>
-      </View>
-    </View>
-  );
-};
-
-/* ============================================================ */
-/* NAV ITEM */
-/* ============================================================ */
-
-const NavItem = ({
-  label,
-  icon,
-  active = false,
-}: {
-  label: string;
-  icon: React.ReactNode;
-  active?: boolean;
-}) => {
-  return (
-    <View style={styles.navItem}>
-      <View style={[styles.navIconWrapper, active && styles.navIconActive]}>
-        {icon}
-      </View>
-
-      <Text style={[styles.navLabel, active && styles.navLabelActive]}>
-        {label}
-      </Text>
+      {/* shared floating tab bar (Profile active); sits above the live bottom inset */}
+      <FloatingTabBar active="profile" />
     </View>
   );
 };
@@ -765,14 +675,9 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
     position: "relative",
-    backgroundColor: gradientTheme.stop5,
+    backgroundColor: "#0E0707",
   },
 
-
-  colorTintOverlay: {
-    ...StyleSheet.absoluteFill,
-    backgroundColor: "rgba(15, 23, 42, 0.35)",
-  },
 
   safeArea: {
     flex: 1,
@@ -785,8 +690,7 @@ const styles = StyleSheet.create({
   glowOrb: {
     position: "absolute",
     borderRadius: 999,
-    backgroundColor: "rgba(145, 125, 185, 0.25)",
-    opacity: 0.4,
+    backgroundColor: "rgba(213,142,80,0.30)",
   },
 
   header: {
@@ -795,7 +699,7 @@ const styles = StyleSheet.create({
   },
 
   title: {
-    fontWeight: "700",
+    fontFamily: fonts.extrabold,
     color: "#FFFFFF",
     letterSpacing: -0.3,
   },
@@ -814,9 +718,9 @@ const styles = StyleSheet.create({
     position: "absolute",
     borderRadius: radius._30,
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.18)",
+    borderColor: "rgba(255,255,255,0.32)",
     overflow: "hidden",
-    backgroundColor: "rgba(255, 255, 255, 0.14)",
+    backgroundColor: "rgba(255,255,255,0.08)",
   },
 
   avatarOuterRing: {
@@ -838,7 +742,7 @@ const styles = StyleSheet.create({
   avatarImageWrapper: {
     overflow: "hidden",
     borderWidth: 2,
-    borderColor: "#FFFFFF",
+    borderColor: mocha.accentLight,
     justifyContent: "center",
     alignItems: "center",
   },
@@ -848,8 +752,8 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     alignItems: "center",
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.8)",
-    backgroundColor: "rgba(255,255,255,0.65)",
+    borderColor: mocha.glassBorderCaramel,
+    backgroundColor: "#1A0D08",
     zIndex: 10,
   },
 
@@ -858,8 +762,8 @@ const styles = StyleSheet.create({
   glassCard: {
     borderRadius: radius._20,
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.30)",
-    backgroundColor: "rgba(255,255,255,0.18)",
+    borderColor: "rgba(243,210,179,0.28)",
+    backgroundColor: "rgba(255,255,255,0.07)",
   },
 
   /* CONTACTS */
@@ -870,7 +774,7 @@ const styles = StyleSheet.create({
   },
 
   sectionTitle: {
-    fontWeight: "600",
+    fontFamily: fonts.bold,
     color: "#FFFFFF",
     marginBottom: spacingY._10,
   },
@@ -881,17 +785,17 @@ const styles = StyleSheet.create({
   },
 
   addCircle: {
-    backgroundColor: "rgba(255,255,255,0.19)",
+    backgroundColor: "rgba(213,142,80,0.22)",
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.3)",
+    borderColor: mocha.glassBorderCaramel,
     borderStyle: "dashed",
     justifyContent: "center",
     alignItems: "center",
   },
 
   contactAvatarRing: {
-    borderWidth: 1,
-    borderColor: "#FFFFFF",
+    borderWidth: 1.5,
+    borderColor: mocha.accent,
     justifyContent: "center",
     alignItems: "center",
     overflow: "hidden",
@@ -899,7 +803,7 @@ const styles = StyleSheet.create({
 
   contactName: {
     fontSize: 11,
-    fontWeight: "500",
+    fontFamily: fonts.medium,
     color: "#FFFFFF",
   },
 
@@ -939,64 +843,7 @@ const styles = StyleSheet.create({
 
   cardTitle: {
     fontSize: 14,
-    fontWeight: "600",
+    fontFamily: fonts.bold,
     color: "#FFFFFF",
   },
-
-  /* BOTTOM NAV */
-
-  bottomBarContainer: {
-    position: "absolute",
-    bottom: 0,
-    left: 0,
-    right: 0,
-    flexDirection: "row",
-    justifyContent: "space-around",
-    alignItems: "center",
-    borderTopWidth: 1,
-    borderTopColor: "rgba(255,255,255,0.12)",
-    backgroundColor: "rgba(15,23,42,0.45)",
-    overflow: "hidden",
-  },
-
-  navItem: {
-    alignItems: "center",
-    justifyContent: "center",
-    zIndex: 1,
-  },
-
-  navIconWrapper: {
-    paddingHorizontal: 12,
-    paddingVertical: 4,
-    borderRadius: 12,
-  },
-
-  navIconActive: {
-    backgroundColor: "rgba(255,255,255,0.15)",
-  },
-
-  navLabel: {
-    fontSize: 10,
-    color: "#94A3B8",
-    marginTop: 2,
-  },
-
-  navLabelActive: {
-    color: "#FFFFFF",
-    fontWeight: "600",
-  },
-aboutButton: {
- width: VerticalScale(38),
-    height: VerticalScale(38),
-    borderRadius: VerticalScale(19),
-    backgroundColor: "rgba(255, 255, 255, 0.06)",
-    justifyContent: "center",
-    alignItems: "center",
-    borderWidth: 1,
-    borderColor: "rgba(255, 255, 255, 0.12)",
-    
-},
-  
 });
-
-export default ProfileDashboard;
