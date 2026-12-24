@@ -6,8 +6,8 @@
 | 1 | Theme, assets, shared components | ✅ (not yet run on web/device) |
 | 2 | Splash and new app icon | ◐ splash screen + native splash colour done; icon/adaptive icon/favicon/notification icon/native splash image OPEN (need real logo) |
 | 3 | Welcome | ✅ (not run on device) |
-| 4 | Register | ☐ |
-| 5 | Login | ☐ |
+| 4 | Register | ✅ (not run on device) |
+| 5 | Login | ✅ (not run on device) |
 | 6 | Home | ☐ |
 | 7 | Unread badges, online presence, list previews | ☐ |
 | 8 | Chat | ☐ |
@@ -49,5 +49,13 @@
 - Kept FadeInDown.duration(900).springify(): now on the group holding both boy layers.
 - Visual match to design unverified (no device/web run yet); the circle/ring proportions are my estimate.
 
+## Tasks 4-5 notes
+- New shared `components/AuthLayout.tsx` (AuthLayout, AuthField, OrDivider) used by both screens: mocha hero with #8A4F30 circles, back + Need help? (still no-op), dark rounded sheet in a ScrollView. Hero collapses while the keyboard is open; bottom padding = insets.bottom + gap; KeyboardAvoidingView pads on iOS only (Android is windowSoftInputMode resize via app.json).
+- Order: primary button, 'Already have an account ? Login' / 'New User? Sign Up', 'or', Google.
+- Kept: validation + Alert texts, signUp/signIn calls, Google session handler, show/hide password, focused-field highlight, loading spinner (CaramelButton), pressed feedback.
+- `GoogleButton.tsx`: restyled only (dark, caramel border, pill, white label); Google flow untouched.
+- Removed from these screens: old FieldShell shapes, teal/purple gradients.
+- Unverified on device: keyboard behaviour on small phones, field/circle proportions.
+
 ## Next step
-Task 4: Register.
+Task 6: Home.

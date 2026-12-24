@@ -129,7 +129,7 @@ const GoogleButton = ({
       style={[styles.button, disabled && styles.buttonDisabled]}
     >
       {isBusy ? (
-        <ActivityIndicator size="small" color="#1F1F1F" />
+        <ActivityIndicator size="small" color="#F3D2B3" />
       ) : (
         <View style={styles.contentRow}>
           <Text style={styles.googleG}>
@@ -154,13 +154,10 @@ const styles = StyleSheet.create({
   button: {
     width: "100%",
     height: VerticalScale(50),
-    backgroundColor: "#FFFFFF",
+    backgroundColor: "#0E0707",
     borderWidth: 1,
-    borderColor: "#DADCE0",
-    borderTopLeftRadius: 18,
-    borderBottomRightRadius: 18,
-    borderTopRightRadius: 6,
-    borderBottomLeftRadius: 6,
+    borderColor: "#D58E5066",
+    borderRadius: 999,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -184,6 +181,6 @@ const styles = StyleSheet.create({
   label: {
     fontSize: 15,
     fontWeight: "700",
-    color: "#1F1F1F",
+    color: "#FFFFFF",
   },
 });
