@@ -11,8 +11,8 @@
 | 6 | Home | ✅ (not run on device) |
 | 7 | Unread badges, online presence, list previews | ✅ backend tests pass; UI not run on device |
 | 8 | Chat | ✅ (not run on device) |
-| 9 | New Chat | ☐ |
-| 10 | New Group | ☐ |
+| 9 | New Chat | ✅ (not run on device) |
+| 10 | New Group | ✅ (not run on device) |
 | 11 | Profile | ☐ |
 | 12 | Edit Info | ☐ |
 | 13 | Final verification | ☐ |
@@ -82,5 +82,13 @@
 - Not built (per brief): stacked photo gallery + emoji reactions (see Task 15 questions).
 - DEVICE CHECK NEEDED: the Android composer uses a keyboard-height translateY AND app.json has softwareKeyboardLayoutMode 'resize'. If the composer floats too high with the keyboard open, that pre-existing double-shift is the cause.
 
+## Tasks 9-10 notes
+- `NewUserConversationModel.tsx` rewritten (one screen, `isGroup` 0/1). New Chat: back circle, 'New Chat' + real contact count, working search (name or email), 'New Group' row (flips the same screen with `router.setParams({isGroup:'1'})`), 'Contacts' label, rows with avatar/name/email/online dot, tab bar (Chats active). New Group: 'N selected', three layered glass rings + pencil around the group photo (still uses the gallery picker + `ReadyToUploadFile`), name field, 'Add members', round caramel checkmarks, Create Group above the tab bar (Groups active).
+- Rules: needs a name AND >= 2 members; button is shown disabled otherwise. The old code only checked members (its `disabled` prop was ignored by `Button`), so a nameless group could be created; `createNewGroup` now guards the name too, and trims it.
+- Tab bar is hidden while the keyboard is open (it would otherwise ride up over the form). Group mode reserves the bar's height on the container, so the button and the list end above it; New Chat pads the list with `useBottomClearance()`.
+- Presence: backend `getPresence` now accepts `{ userIds }` (max 500, invalid ids ignored) and replies `{data, checked}`; the client store merges by `checked`. New Chat requests all contacts. Live updates for people you share no chat with are NOT pushed (dot refreshes when the screen opens).
+- FloatingTabBar: tapping Chats/Groups from a modal screen now goes back to Home (previously a no-op when it was the 'active' tab).
+- Privacy note (pre-existing): `getcontacts` returns EVERY registered user's name/email to every user.
+
 ## Next step
-Task 9: New Chat (NewUserConversationModel isGroup=0).
+Task 11: Profile (profileDashboard.tsx).

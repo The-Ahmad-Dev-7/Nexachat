@@ -33,8 +33,13 @@ export const usePresence = (): Set<string> => {
     const socket = getSocket();
     if (!socket) return;
 
-    const onSnapshot = (res: { success: boolean; data?: string[] }) => {
-      if (res.success) setOnline(new Set(res.data ?? []));
+    // A snapshot only speaks for the ids it `checked`; everything else is kept.
+    const onSnapshot = (res: { success: boolean; data?: string[]; checked?: string[] }) => {
+      if (!res.success) return;
+      const next = new Set(online);
+      (res.checked ?? [...next]).forEach((id) => next.delete(id));
+      (res.data ?? []).forEach((id) => next.add(id));
+      setOnline(next);
     };
     const onPresence = (p: { userId: string; online: boolean }) => {
       const next = new Set(online);
@@ -57,4 +62,10 @@ export const usePresence = (): Set<string> => {
   }, []);
 
   return snapshot;
+};
+
+/** Ask the server whether specific users (e.g. every contact) are online. */
+export const requestPresence = (userIds: string[]) => {
+  const socket = getSocket();
+  if (socket?.connected && userIds.length) socket.emit("getPresence", { userIds });
 };

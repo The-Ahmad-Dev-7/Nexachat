@@ -203,6 +203,16 @@ const main = async (): Promise<void> => {
   assert.ok(online.includes(carol.user.id), "carol is online in bob's snapshot");
   assert.ok(!online.includes(bob.user.id), "snapshot never lists yourself");
 
+  // explicit id list (New Chat contacts): works for users you share no chat with
+  const dave = await register("Dave", "dave@unread.test");
+  const daveSocket = await connect(origin, dave.token);
+  const listed = waitFor<{ data: string[]; checked: string[] }>(bobSocket, "getPresence");
+  bobSocket.emit("getPresence", { userIds: [dave.user.id, "not-an-id"] });
+  const listedRes = await listed;
+  assert.deepEqual(listedRes.data, [dave.user.id], "listed user is online");
+  assert.deepEqual(listedRes.checked, [dave.user.id], "invalid ids are ignored");
+  daveSocket.close();
+
   // second device for alice, then close the first: she is STILL online
   const aliceTablet = await connect(origin, alice.token);
   aliceSocket.close();

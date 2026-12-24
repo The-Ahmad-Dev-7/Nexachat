@@ -44,7 +44,10 @@ const FloatingTabBar = ({ active, isRoot, nested, onPlus }: Props) => {
   };
 
   const go = (key: TabKey) => {
-    if (key === active && !nested) return;
+    // Tapping the tab you are already on is a no-op, except Chats/Groups on a modal
+    // (New Chat / New Group), where it means "go back to the list".
+    const onOwnScreen = isRoot || key === "profile" || key === "settings";
+    if (key === active && onOwnScreen && !nested) return;
     if (key === "chats" || key === "groups") {
       const filter = key === "groups" ? "groups" : "all";
       if (isRoot) router.setParams({ filter });

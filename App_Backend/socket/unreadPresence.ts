@@ -20,7 +20,9 @@ import { logger } from "../utils/logger.js";
  * Presence: every socket joins its personal room `user:<id>`. A user
  * is online while that room has >= 1 socket, which makes several
  * devices, reconnects and disconnects correct. Events:
- *   client -> "getPresence"            server -> "getPresence" { success, data: string[] online ids }
+ *   client -> "getPresence" { userIds?: string[] }
+ *   server -> "getPresence" { success, data: string[] online ids, checked: string[] ids evaluated }
+ *   (no userIds = the people you share a conversation with; with userIds = those users, max 500)
  *   server -> "presence" { userId, online }  (to the rooms of the user's conversations)
  * ============================================================
  */
@@ -179,16 +181,22 @@ export const registerUnreadPresence = async (
     }
   });
 
-  socket.on("getPresence", async () => {
+  socket.on("getPresence", async (data?: { userIds?: unknown }) => {
     try {
-      const conversations = await Conversation.find({ participants: userId })
-        .select("participants")
-        .lean();
-
       const others = new Set<string>();
-      for (const c of conversations) {
-        for (const p of c.participants) {
-          if (String(p) !== userId) others.add(String(p));
+
+      if (data && Array.isArray(data.userIds)) {
+        for (const id of data.userIds.slice(0, 500)) {
+          if (isValidObjectId(id) && id !== userId) others.add(id);
+        }
+      } else {
+        const conversations = await Conversation.find({ participants: userId })
+          .select("participants")
+          .lean();
+        for (const c of conversations) {
+          for (const p of c.participants) {
+            if (String(p) !== userId) others.add(String(p));
+          }
         }
       }
 
@@ -199,7 +207,7 @@ export const registerUnreadPresence = async (
         })
       );
 
-      socket.emit("getPresence", { success: true, data: online });
+      socket.emit("getPresence", { success: true, data: online, checked: [...others] });
     } catch (error) {
       logger.error("getPresence error:", error);
       socket.emit("getPresence", { success: false, msg: "Failed to get presence" });
