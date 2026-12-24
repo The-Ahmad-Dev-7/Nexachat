@@ -3,7 +3,7 @@
 | # | Task | Status |
 |---|------|--------|
 | 0 | Setup and audit | ✅ |
-| 1 | Theme, assets, shared components | ☐ |
+| 1 | Theme, assets, shared components | ✅ (not yet run on web/device) |
 | 2 | Splash and new app icon | ☐ (icon blocked: `nexachat-logo.png` missing) |
 | 3 | Welcome | ☐ |
 | 4 | Register | ☐ |
@@ -28,5 +28,15 @@
 - Audit: `ScreenWrapper.tsx` adds `StatusBar.currentHeight` as marginTop AND `insets.top` as paddingTop (doubled top spacing, fix in Task 1). It also reads `Dimensions.get("screen")` once at module level (unused).
 - Effects found in live code: index.tsx FadeInDown spring; welcome.tsx Animated.Image; splashScreen.tsx scale/opacity (unused); BackendStatusBanner slide; profileDashboard BlurView x3 + dimezisBlurView; KeyboardAvoidingView in login, register, Chatting, profileModel; insets used only in Chatting, profileDashboard, profileModel, ScreenWrapper.
 
+## Task 1 notes
+- Temporary logo: `components/Logo.tsx` (SVG bubble in caramel). Swap for nexachat-logo.png when supplied.
+- Tokens `mocha`, `fonts`, `fontFor`, `tabBarMetrics` appended to `constants/theme.ts` (old tokens kept until their screens are redone).
+- Manrope was never loaded in the app: `_layout.tsx` now loads it (gates first frame); `Typos` maps fontWeight to the Manrope face. Raw `<Text>` elsewhere stays system font until each screen is redone.
+- `ScreenWrapper`: mocha gradient, insets.top only (doubled margin removed), `padBottom` prop (pass false on tab-bar / pinned-CTA screens), pattern only if `showPattren`.
+- New: GlassSurface, CaramelButton, SearchField, FloatingTabBar (`active`, `isRoot`, `nested`, `onPlus`), `useBottomClearance()`.
+- FloatingTabBar nav: Home (isRoot) uses push and `router.setParams({filter})`; modals use replace and `dismissTo(home, {filter})`; Edit Info passes `nested`. Home must read the `filter` param (Task 6). Not verified on a device.
+- Old `Button`, `Input`, `GlassCardContainer` untouched (screens use them until redone).
+- tsc: only the known Chatting.tsx(518) error.
+
 ## Next step
-Task 1: theme tokens in `constants/theme.ts`, ScreenWrapper fix, GlassCard, CaramelButton, SearchField, FloatingTabBar.
+Task 2: splash (`app/index.tsx`), native splash colour, app icon (icon blocked on the real logo).
