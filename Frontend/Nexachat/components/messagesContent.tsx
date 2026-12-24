@@ -14,6 +14,7 @@ import { fonts, mocha, radius } from "@/constants/theme";
 import { scale, VerticalScale } from "@/utils/styling";
 import { MessageProps } from "@/types";
 import { useAuth } from "@/context/authcontext";
+import { haptic } from "@/utils/haptics";
 
 import Avatar from "./Avatar";
 import Typos from "./typos";
@@ -65,6 +66,7 @@ const MessagesContent = ({
 
   // Long press handler
   const handleLongPress = () => {
+    haptic("tap");
     const buttons: {
       text: string;
       style?: "default" | "cancel" | "destructive";

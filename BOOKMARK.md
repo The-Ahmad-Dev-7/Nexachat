@@ -16,7 +16,7 @@
 | 11 | Profile | ✅ (not run on device; Android blur unverified) |
 | 12 | Edit Info | ✅ (not run on device) |
 | 13 | Final verification | ◐ automated checks done; phone checks OPEN (checklist below) |
-| 14 | App Settings design and build (NEEDS APPROVAL) | ◐ design shown, WAITING for 'bravo'; nothing built |
+| 14 | App Settings design and build (NEEDS APPROVAL) | ✅ approved + built (not run on device) |
 | 15 | Remaining screens (NEEDS APPROVAL) | ☐ |
 
 ## Task 0 notes
@@ -139,10 +139,11 @@ Fixed in this pass: BackendStatusBanner now sits below `insets.top` (was top:0 +
 11. Fonts: Manrope renders in all redesigned screens.
 
 ## Task 14 notes
-- Design shown as a private artifact: https://claude.ai/artifact/2FtmSwPkHvQ7ozBJ1Wnsjj (not visually checked by me).
-- Facts: no code reads `nexachat.settings.v1`; expo-haptics installed but never called; no audio library; push registration exists in services/notificationService.ts.
-- Proposal: Push = make work; Message sounds = coming soon; Haptics = make work; Auto-download = coming soon; Read receipts = coming soon; Dark mode = hide (app is dark mocha only); Server = read-only + Connected/Unreachable status. Storage key and existing saved values stay unchanged.
-- NO behaviour or code changed yet. Waiting for 'bravo' and the user's decision on each switch.
+- Design approved ('approve'). `AppSettings.tsx` rebuilt to it: mocha hero, dark sheet, glass section cards, caramel bars, icon tiles, FloatingTabBar (Settings active), live insets/clearance. New `services/settingsStore.ts` owns the `nexachat.settings.v1` object (key and shape unchanged, so old saved values survive, including the hidden darkMode and the Soon ones). New `utils/haptics.ts`.
+- DEVIATION from the proposal: I said Push would 'work'. Not true: `registerAndSavePushToken` in the app is a no-op stub ('disabled in Expo Go') and the backend only stores tokens, it never sends pushes. So Push is also marked SOON (a live switch would gate nothing).
+- Behaviour now: Haptic feedback WORKS (send, tab taps, long-press on a bubble; haptic on turning it on). Soon: Push, Message sounds, Auto-download, Read receipts (rows dimmed, no switch). Dark mode hidden. Server read-only + Connected/Unreachable via `verifyApiConnection`. Version text now comes from app.json (was hardcoded; About still says 2.0.0).
+- Switch track is the native RN Switch in solid caramel (#D58E50), not the gradient track from the mock.
+- Not run on a device. Haptics need a real phone.
 
 ## Next step
-On 'bravo': build AppSettings.tsx to the design and wire the switches as decided. Then Task 15 (one screen at a time).
+Task 15 (needs approval, one screen design at a time): About (`Aboutinfo.tsx`), Forward picker (`ForwardPicker.tsx`), new Groups tab page; also ask about chat reactions + photo stack. Task 2 icons still need nexachat-logo.png.

@@ -5,6 +5,7 @@ import * as Icon from "phosphor-react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { fonts, mocha, tabBarMetrics } from "@/constants/theme";
 import { VerticalScale } from "@/utils/styling";
+import { haptic } from "@/utils/haptics";
 import GlassSurface from "./GlassSurface";
 import CaramelButton from "./CaramelButton";
 
@@ -44,6 +45,7 @@ const FloatingTabBar = ({ active, isRoot, nested, onPlus }: Props) => {
   };
 
   const go = (key: TabKey) => {
+    haptic("tap");
     // Tapping the tab you are already on is a no-op, except Chats/Groups on a modal
     // (New Chat / New Group), where it means "go back to the list".
     const onOwnScreen = isRoot || key === "profile" || key === "settings";

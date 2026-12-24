@@ -33,6 +33,7 @@ import ChatBackground from "@/components/ChatBackground";
 import moment from "moment";
 import { usePresence } from "@/socket/presence";
 import { getAccessToken } from "@/services/tokenStore";
+import { haptic } from "@/utils/haptics";
 import { refreshAccessToken } from "@/services/authservices";
 import { ActivityIndicator, Pressable, Text, TextInput } from "react-native";
 
@@ -437,6 +438,7 @@ const Chatting = () => {
 
       setMessage("");
       setSelectedMedia(null);
+      haptic("tap");
     } catch (error) {
       console.log(
         "Error in sending the message:",
