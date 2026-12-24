@@ -51,16 +51,20 @@
 
 
 
-import { StatusBar, StyleSheet, View } from "react-native";
+import { StyleSheet, Text, View } from "react-native";
 import React, { useEffect } from "react";
-import { colors, gradientTheme } from "@/constants/theme";
+import { fonts } from "@/constants/theme";
 import Animated, { FadeInDown } from "react-native-reanimated";
 import { useRouter } from "expo-router";
-import { LinearGradient } from "expo-linear-gradient";
+import ScreenWrapper from "@/components/ScreenWrapper";
+import GlassSurface from "@/components/GlassSurface";
+import Logo from "@/components/Logo";
+import { VerticalScale } from "@/utils/styling";
 
 const SplashScreen = () => {
   const router = useRouter();
-  
+
+  // Kept from the original: 1.5 s, then replace to welcome; cleared on unmount
   useEffect(() => {
     const timer = setTimeout(() => {
       router.replace("/(auth)/welcome");
@@ -69,50 +73,33 @@ const SplashScreen = () => {
   }, []);
 
   return (
-    <LinearGradient
-      colors={[
-        gradientTheme.stop1,
-        gradientTheme.stop2,
-        gradientTheme.stop3,
-        gradientTheme.stop4,
-        gradientTheme.stop5,
-      ]}
-      locations={[0, 0.25, 0.5, 0.75, 1]}
-      start={{ x: 0.15, y: 0 }}
-      end={{ x: 0.85, y: 1 }}
-      style={styles.background}
-    >
+    <ScreenWrapper>
       <View style={styles.container}>
-        <StatusBar
-          barStyle={"light-content"}
-          backgroundColor="transparent"
-          translucent
-        />
-        <Animated.Image
-          source={require("@/assets/images/LogoDraft.png")}
+        <Animated.View
           entering={FadeInDown.duration(850).springify()}
-          style={styles.logo}
-          resizeMode={"contain"}
-        />
+          style={styles.center}
+        >
+          <GlassSurface caramel style={styles.tile}>
+            <Logo size={VerticalScale(110)} />
+          </GlassSurface>
+          <Text style={styles.name}>NexaChat</Text>
+        </Animated.View>
       </View>
-    </LinearGradient>
+    </ScreenWrapper>
   );
 };
 
 export default SplashScreen;
 
 const styles = StyleSheet.create({
-  background: {
-    flex: 1,
-    width: "100%",
-  },
-  container: {
-    flex: 1,
+  container: { flex: 1, alignItems: "center", justifyContent: "center" },
+  center: { alignItems: "center", gap: 22 },
+  tile: {
+    width: VerticalScale(168),
+    height: VerticalScale(168),
+    borderRadius: 46,
     alignItems: "center",
     justifyContent: "center",
   },
-  logo: {
-    height: "24%",
-    aspectRatio: 1,
-  },
+  name: { color: "#FFFFFF", fontFamily: fonts.extrabold, fontSize: 34 },
 });

@@ -4,7 +4,7 @@
 |---|------|--------|
 | 0 | Setup and audit | ✅ |
 | 1 | Theme, assets, shared components | ✅ (not yet run on web/device) |
-| 2 | Splash and new app icon | ☐ (icon blocked: `nexachat-logo.png` missing) |
+| 2 | Splash and new app icon | ◐ splash screen + native splash colour done; icon/adaptive icon/favicon/notification icon/native splash image OPEN (need real logo) |
 | 3 | Welcome | ☐ |
 | 4 | Register | ☐ |
 | 5 | Login | ☐ |
@@ -38,5 +38,11 @@
 - Old `Button`, `Input`, `GlassCardContainer` untouched (screens use them until redone).
 - tsc: only the known Chatting.tsx(518) error.
 
+## Task 2 notes
+- `app/index.tsx`: ScreenWrapper gradient, 168px glass tile (radius 46) with 110px temp logo, NexaChat Manrope 800 34px white. Kept FadeInDown.duration(850).springify() (now on the tile+title group) and the 1500 ms replace timer with cleanup.
+- `app.json`: native splash backgroundColor (light + dark) now #1A0D08. Splash image still the old SplashScreenLogo.png (rejected 3D one): swap when real logo arrives.
+- Icon work NOT done: needs nexachat-logo.png. Needs a new Android build to show (`npm run build:apk`, or `eas build -p android`), not a JS reload.
+- Not run on a device/web yet.
+
 ## Next step
-Task 2: splash (`app/index.tsx`), native splash colour, app icon (icon blocked on the real logo).
+Task 3: Welcome. (Task 2 icon items stay open until the logo file arrives.)
