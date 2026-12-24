@@ -16,7 +16,7 @@
 | 11 | Profile | ✅ (not run on device; Android blur unverified) |
 | 12 | Edit Info | ✅ (not run on device) |
 | 13 | Final verification | ◐ automated checks done; phone checks OPEN (checklist below) |
-| 14 | App Settings design and build (NEEDS APPROVAL) | ☐ |
+| 14 | App Settings design and build (NEEDS APPROVAL) | ◐ design shown, WAITING for 'bravo'; nothing built |
 | 15 | Remaining screens (NEEDS APPROVAL) | ☐ |
 
 ## Task 0 notes
@@ -138,5 +138,11 @@ Fixed in this pass: BackendStatusBanner now sits below `insets.top` (was top:0 +
 10. Splash/Welcome: entrance animations and 1.5 s hand-off; boy image pops above the circle without clipping.
 11. Fonts: Manrope renders in all redesigned screens.
 
+## Task 14 notes
+- Design shown as a private artifact: https://claude.ai/artifact/2FtmSwPkHvQ7ozBJ1Wnsjj (not visually checked by me).
+- Facts: no code reads `nexachat.settings.v1`; expo-haptics installed but never called; no audio library; push registration exists in services/notificationService.ts.
+- Proposal: Push = make work; Message sounds = coming soon; Haptics = make work; Auto-download = coming soon; Read receipts = coming soon; Dark mode = hide (app is dark mocha only); Server = read-only + Connected/Unreachable status. Storage key and existing saved values stay unchanged.
+- NO behaviour or code changed yet. Waiting for 'bravo' and the user's decision on each switch.
+
 ## Next step
-Task 14 (needs your approval): App Settings design. Task 2 icon work needs `nexachat-logo.png`.
+On 'bravo': build AppSettings.tsx to the design and wire the switches as decided. Then Task 15 (one screen at a time).
