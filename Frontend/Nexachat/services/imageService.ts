@@ -11,14 +11,20 @@ import axios from "axios";
   `https://api.cloudinary.com/v1_1/${CLOUDINARY_CLOUD_NAME}/video/upload`;
 
 /**
- * Uploads an image OR video to Cloudinary and returns the
- * secure_url. `mediaType` picks the endpoint and the MIME type
- * sent with the FormData.
+ * Uploads an image, video OR voice recording to Cloudinary and returns
+ * the secure_url. `mediaType` picks the endpoint and the MIME type sent
+ * with the FormData. Cloudinary keeps audio under its "video" resource
+ * type, so voice uses the video endpoint with the real audio MIME type.
  */
  export const ReadyToUploadMedia = async (
      file :{uri? : string} | string ,
      folderName : string ,
-     mediaType : "image" | "video" = "image"
+     mediaType : "image" | "video" | "audio" = "image",
+     options : {
+          onProgress?: (fraction: number) => void;
+          signal?: AbortSignal;
+          mimeType?: string;
+     } = {}
  ):Promise<ResponseProps>=>{
      try {
           if(!file)  
@@ -26,23 +32,30 @@ import axios from "axios";
 
           if(file && typeof file === "object" && file.uri){
                const isVideo = mediaType === "video";
+               const isAudio = mediaType === "audio";
 
                const formMyNewdata = new FormData();
                formMyNewdata.append("file", {
                     uri: file.uri,
-                    name: file.uri.split("/").pop() || (isVideo ? "video.mp4" : "image.jpg"),
-                    type: isVideo ? "video/mp4" : "image/jpeg",
+                    name: file.uri.split("/").pop() || (isAudio ? "voice.m4a" : isVideo ? "video.mp4" : "image.jpg"),
+                    type: isAudio ? options.mimeType ?? "audio/mp4" : isVideo ? "video/mp4" : "image/jpeg",
                } as any);
                formMyNewdata.append("upload_preset" , CLOUDINARY_UPLOAD_PRESET)
                formMyNewdata.append('folder' , folderName)
 
                const response = await axios.post(
-                    isVideo ? CLOUDINARY_VIDEO_API_URL : CLOUDINARY_API_URL,
+                    isVideo || isAudio ? CLOUDINARY_VIDEO_API_URL : CLOUDINARY_API_URL,
                     formMyNewdata,
                     {
                          headers: {
                               "Content-Type": "multipart/form-data",
                          },
+                         signal: options.signal,
+                         onUploadProgress: options.onProgress
+                              ? (e) => {
+                                     if (e.total) options.onProgress!(Math.min(1, e.loaded / e.total));
+                                }
+                              : undefined,
                     }
                );
                return {success : true , data : response?.data?.secure_url}

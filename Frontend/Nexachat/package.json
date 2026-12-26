@@ -10,7 +10,9 @@
     "web": "expo start --web",
     "lint": "expo lint",
     "build:apk": "node scripts/build-apk.js preview",
-    "build:apk:prod": "node scripts/build-apk.js production"
+    "build:apk:prod": "node scripts/build-apk.js production",
+    "test": "jest --cacheDirectory ../../../_tools/jest-cache",
+    "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "@expo-google-fonts/fraunces": "^0.4.1",
@@ -24,6 +26,7 @@
     "@react-navigation/native-stack": "^7.3.16",
     "axios": "^1.18.1",
     "expo": "^57.0.22",
+    "expo-audio": "~57.0.5",
     "expo-auth-session": "^57.0.12",
     "expo-blur": "~57.0.3",
     "expo-constants": "~57.0.18",
@@ -61,9 +64,14 @@
     "socket.io-client": "^4.8.3"
   },
   "devDependencies": {
+    "@testing-library/react-native": "^14.1.1",
+    "@types/jest": "^30.0.0",
     "@types/react": "~19.2.18",
     "eslint": "^9.25.0",
     "eslint-config-expo": "~57.0.2",
+    "jest": "^30.5.2",
+    "jest-expo": "~57.0.6",
+    "react-test-renderer": "19.2.3",
     "typescript": "~6.0.3"
   },
   "private": true,

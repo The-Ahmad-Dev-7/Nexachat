@@ -1,80 +1,34 @@
-import React, { useEffect, useState } from "react";
+import React, { useEffect, useMemo, useState } from "react";
 import {
-  Alert,
+  FlatList,
+  Keyboard,
   Platform,
-  ScrollView,
+  Pressable,
   StyleSheet,
+  Text,
   TextInput,
-  TouchableOpacity,
   View,
-   useWindowDimensions,
 } from "react-native";
-import { colors, gradientTheme, radius, spacingX, spacingY } from "@/constants/theme";
+import { themedAlert } from "@/components/ThemedDialog";
+import { fonts, mocha } from "@/constants/theme";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import * as Icon from "phosphor-react-native";
-import BackButton from "@/components/BackButton";
 import * as ImagePicker from "expo-image-picker";
 import Avatar from "@/components/Avatar";
+import BackButton from "@/components/BackButton";
+import ScreenWrapper from "@/components/ScreenWrapper";
+import SearchField from "@/components/SearchField";
+import CaramelButton from "@/components/CaramelButton";
+import FloatingTabBar from "@/components/FloatingTabBar";
+import { useBottomClearance } from "@/hooks/useBottomClearance";
 import { VerticalScale } from "@/utils/styling";
-import Typos from "@/components/typos";
 import { useAuth } from "@/context/authcontext";
-import { SafeAreaView } from "react-native-safe-area-context";
-import { LinearGradient } from "expo-linear-gradient";
 import { getcontacts, newConversation } from "@/socket/socketEvents";
 import { ReadyToUploadFile } from "@/services/imageService";
+import { requestPresence, usePresence } from "@/socket/presence";
 import { ResponseProps } from "@/types";
-import Button from "@/components/Button";
 
-// Custom FieldShell matching Login & Register styling
-const FieldShell = ({
-  label,
-  icon,
-  rightIcon,
-  ...inputProps
-}: any) => {
-  const [focused, setFocused] = useState(false);
-
-  return (
-    <View style={{ marginBottom: spacingY._15 }}>
-      {label && (
-        <Typos
-          style={{
-            fontSize: 11,
-            fontWeight: "700",
-            letterSpacing: 0.6,
-            textTransform: "uppercase",
-            color: colors.gray1,
-            marginBottom: 6,
-            paddingLeft: 6,
-          }}
-        >
-          {label}
-        </Typos>
-      )}
-
-      <View
-        style={[
-          styles.fieldShell,
-          styles.shapeA,
-          focused && styles.fieldShellFocused,
-        ]}
-      >
-        {icon && <View style={styles.iconWrap}>{icon}</View>}
-
-        <TextInput
-          {...inputProps}
-          style={styles.input}
-          placeholderTextColor={colors.placeholder}
-          onFocus={() => setFocused(true)}
-          onBlur={() => setFocused(false)}
-        />
-
-        {rightIcon}
-      </View>
-    </View>
-  );
-};
-
+/** One screen, two modes: isGroup=0 -> New Chat, isGroup=1 -> New Group. */
 const NewUserConversationModel = () => {
   const { isGroup } = useLocalSearchParams();
   const isGroupModeInChat = isGroup === "1";
@@ -84,31 +38,28 @@ const NewUserConversationModel = () => {
   const [selectedParticipant, setSelectedParticipant] = useState<string[]>([]);
   const { user: currentUser } = useAuth();
   const [isLoading, setIsLoading] = useState(false);
-  const [contacts, setContacts] = useState([]);
+  const [contacts, setContacts] = useState<any[]>([]);
+  const [search, setSearch] = useState("");
+  const [keyboardOpen, setKeyboardOpen] = useState(false);
+  const onlineIds = usePresence();
+  const clearance = useBottomClearance();
 
-  const { height: screenHeight, width: screenWidth } = useWindowDimensions();
+  // The tab bar is hidden while typing so it never rides up on the keyboard.
+  useEffect(() => {
+    const show = Keyboard.addListener(
+      Platform.OS === "ios" ? "keyboardWillShow" : "keyboardDidShow",
+      () => setKeyboardOpen(true)
+    );
+    const hide = Keyboard.addListener(
+      Platform.OS === "ios" ? "keyboardWillHide" : "keyboardDidHide",
+      () => setKeyboardOpen(false)
+    );
+    return () => {
+      show.remove();
+      hide.remove();
+    };
+  }, []);
 
-
-
-    /* ============================================================
-       DEVICE ADAPTIVE VALUES
-    ============================================================ */
-  
-    const isSmallDevice = screenHeight < 700;
-  
-    const isLargeDevice = screenHeight >= 820;
-  
-    const horizontalPadding = screenWidth < 360 ? spacingX._20 : spacingX._25;
-  
-    const heroHeight = isSmallDevice
-      ? VerticalScale(235)
-      : isLargeDevice
-        ? VerticalScale(285)
-        : VerticalScale(260);
-  
-    const avatarSize = isSmallDevice ? 125 : 145;
-  
-    const avatarWrapperSize = isSmallDevice ? 148 : 170;
   useEffect(() => {
     getcontacts(processGetContact);
     newConversation(processNewConversation);
@@ -122,6 +73,8 @@ const NewUserConversationModel = () => {
   const processGetContact = (res: ResponseProps) => {
     if (res.success) {
       setContacts(res.data);
+      // online dots for every contact, not only people you already chat with
+      requestPresence((res.data as any[]).map((c) => c.id));
     }
   };
 
@@ -141,7 +94,7 @@ const NewUserConversationModel = () => {
         },
       });
     } else {
-      Alert.alert("Error", res.msg);
+      themedAlert("Error", res.msg);
     }
   };
 
@@ -150,7 +103,7 @@ const NewUserConversationModel = () => {
       await ImagePicker.requestMediaLibraryPermissionsAsync();
 
     if (!permissionResult.granted) {
-      Alert.alert("Permission Required", "Permission to access gallery is required!");
+      themedAlert("Permission Required", "Permission to access gallery is required!");
       return;
     }
 
@@ -175,8 +128,11 @@ const NewUserConversationModel = () => {
     });
   };
 
+  // Rules kept: a name and at least 2 members.
+  const canCreate = groupName.trim().length > 0 && selectedParticipant.length >= 2;
+
   const createNewGroup = async () => {
-    if (!isGroupModeInChat || !currentUser || selectedParticipant.length < 2) {
+    if (!isGroupModeInChat || !currentUser || !canCreate) {
       return;
     }
     setIsLoading(true);
@@ -194,11 +150,11 @@ const NewUserConversationModel = () => {
       newConversation({
         type: "group",
         participants: [currentUser.id, ...selectedParticipant],
-        name: groupName,
+        name: groupName.trim(),
         avatar,
       });
     } catch (error: any) {
-      Alert.alert("Error", error?.msg || "Something went wrong.");
+      themedAlert("Error", error?.msg || "Something went wrong.");
     } finally {
       setIsLoading(false);
     }
@@ -206,7 +162,7 @@ const NewUserConversationModel = () => {
 
   const onSelectUser = (user: any) => {
     if (!currentUser) {
-      Alert.alert("Authentication", "Please Login to start the Conversation ");
+      themedAlert("Authentication", "Please Login to start the Conversation ");
       return;
     }
 
@@ -220,404 +176,247 @@ const NewUserConversationModel = () => {
     }
   };
 
+  const filtered = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return contacts;
+    return contacts.filter(
+      (c) =>
+        c.name?.toLowerCase().includes(q) || c.email?.toLowerCase().includes(q)
+    );
+  }, [contacts, search]);
+
+  const renderContact = ({ item: user }: { item: any }) => {
+    const isSelected = selectedParticipant.includes(user.id);
+    return (
+      <Pressable
+        onPress={() => onSelectUser(user)}
+        style={({ pressed }) => [styles.contactRow, pressed && { opacity: 0.7 }]}
+      >
+        <View>
+          <Avatar size={46} uri={user.avatar ?? null} defaultAvatarId={user.defaultAvatarId} />
+          {!isGroupModeInChat && onlineIds.has(user.id) && <View style={styles.onlineDot} />}
+        </View>
+        <View style={{ flex: 1 }}>
+          <Text style={styles.contactName} numberOfLines={1}>
+            {user.name}
+          </Text>
+          <Text style={styles.contactEmail} numberOfLines={1}>
+            {user.email}
+          </Text>
+        </View>
+        {isGroupModeInChat && (
+          <View style={[styles.check, isSelected && styles.checkOn]}>
+            {isSelected && <Icon.Check size={14} weight="bold" color={mocha.onCaramel} />}
+          </View>
+        )}
+      </Pressable>
+    );
+  };
+
   return (
-    <LinearGradient
-      colors={[
-        gradientTheme.stop1,
-        gradientTheme.stop2,
-        gradientTheme.ctaMid4,
-        gradientTheme.stop4,
-        gradientTheme.stop5,
-      ]}
-      locations={[0, 0.25, 0.5, 0.75, 1]}
-      start={{ x: 0.15, y: 0 }}
-      end={{ x: 0.85, y: 1 }}
-      style={styles.background}
-    >
-      {/* 
-        Using edges={['top']} keeps the status bar handled safely, 
-        while letting the bottom handle custom padding so Android navigation bars don't clip content.
-      */}
-      <SafeAreaView style={styles.container} edges={["top", "bottom"]}>
+    <ScreenWrapper padBottom={false}>
+      <View style={[styles.container, isGroupModeInChat && !keyboardOpen && { paddingBottom: clearance }]}>
         {/* HEADER */}
-        <View style={styles.customHeader}>
-          <BackButton onPress={() => router.back()} color={colors.light1} />
-          <Typos
-            fontWeight="900"
-            size={20}
-            color={colors.light1}
-            style={styles.headerTitle}
-          >
-            {isGroupModeInChat ? "New Group" : "Select User"}
-          </Typos>
-          <View style={{ width: 40 }} />
+        <View style={styles.header}>
+          <View style={styles.backCircle}>
+            <BackButton onPress={() => router.back()} color="#FFFFFF" iconsize={20} />
+          </View>
+          <View>
+            <Text style={styles.title}>{isGroupModeInChat ? "New Group" : "New Chat"}</Text>
+            <Text style={styles.subtitle}>
+              {isGroupModeInChat
+                ? `${selectedParticipant.length} selected`
+                : `${contacts.length} contact${contacts.length === 1 ? "" : "s"}`}
+            </Text>
+          </View>
         </View>
 
-        {/* GROUP INFO CONTAINER */}
-        {isGroupModeInChat && (
-          <View style={styles.groupInfoContainer}>
-            <View style={styles.avatarContainer}>
-              <TouchableOpacity onPress={PickImage} activeOpacity={0.8}>
-                {/* STORY-STYLE PROFILE RING */}
-                <View style={styles.profileRing}>
-                  <Avatar
-                    uri={groupAvatar?.uri || null}
-                    isGroup={true}
-                    size={115}
-                  />
-                </View>
-                <View style={styles.editIcon}>
-                  <TouchableOpacity
-                                   activeOpacity={0.8}
-                                   onPress={PickImage}
-                                   style={[
-                                     styles.avatarEdit,
-                                  
-                                   ]}
-                                 >
-                                   <LinearGradient
-                                     colors={[gradientTheme.ctaMid2, gradientTheme.ctaEnd]}
-                                     start={{
-                                       x: 0,
-                                       y: 0,
-                                     }}
-                                     end={{
-                                       x: 1,
-                                       y: 1,
-                                     }}
-                                     style={styles.avatarEditGradient}
-                                   >
-                                     <Icon.PencilSimpleIcon
-                                      
-                                       color={colors.light1}
-                                       weight="bold"
-                                     />
-                                   </LinearGradient>
-                                 </TouchableOpacity>
-                </View>
-              </TouchableOpacity>
-            </View>
+        {isGroupModeInChat ? (
+          <View style={styles.groupInfo}>
+            {/* three layered glass rings around the group photo */}
+            <Pressable onPress={PickImage} style={styles.ringsHost}>
+              <View style={[styles.ringLayer, { width: 190, height: 190 }]} />
+              <View style={[styles.ringLayer, { width: 160, height: 160, borderColor: "rgba(213,142,80,0.45)" }]} />
+              <View style={[styles.ringLayer, { width: 132, height: 132, borderColor: mocha.accent }]} />
+              <Avatar uri={groupAvatar?.uri || null} isGroup size={108} />
+              <View style={styles.pencil}>
+                <Icon.PencilSimple size={16} weight="bold" color={mocha.onCaramel} />
+              </View>
+            </Pressable>
 
-            <View style={styles.groupNameContainer}>
-              <FieldShell
-                placeholder="Create Group Name..."
+            <View style={styles.nameField}>
+              <Icon.Users size={18} color={mocha.textMuted} />
+              <TextInput
                 value={groupName}
                 onChangeText={setGroupName}
-                icon={<Icon.Users size={15} color={colors.bgMid} />}
+                placeholder="Group name"
+                placeholderTextColor={mocha.textFaint}
+                selectionColor={mocha.accent}
+                style={styles.nameInput}
               />
             </View>
+            <Text style={styles.sectionLabel}>Add members</Text>
           </View>
-        )}
-
-        {/* CONTACTS LIST */}
-        <ScrollView
-          showsVerticalScrollIndicator={false}
-          contentContainerStyle={[
-            styles.contactList,
-            // Dynamic extra padding at the bottom so the last items clear the floating action button & navigation bar
-            { paddingBottom: isGroupModeInChat && selectedParticipant.length >= 2 ? 120 : 40 },
-          ]}
-        >
-          {contacts.map((user: any, index) => {
-            const isSelected = selectedParticipant.includes(user.id);
-            return (
-              <TouchableOpacity
-                key={user.id || index}
-                activeOpacity={0.7}
-                style={[
-                  styles.contactRow,
-                  isSelected && styles.selectedContact,
-                ]}
-                onPress={() => onSelectUser(user)}
-              >
-                <View style={styles.contactAvatarRing}>
-                  <Avatar size={42} uri={user.avatar ? user.avatar : null} />
-                </View>
-
-                <Typos fontWeight={"700"} color={colors.white} size={15}>
-                  {user.name}
-                </Typos>
-
-                {isGroupModeInChat && (
-                  <View style={styles.selectionIndicator}>
-                    <View
-                      style={[styles.checkbox, isSelected && styles.checked]}
-                    />
-                  </View>
-                )}
-              </TouchableOpacity>
-            );
-          })}
-        </ScrollView>
-
-        {/* CREATE GROUP BUTTON */}
-        {isGroupModeInChat && selectedParticipant.length >= 2 && (
-          <View style={styles.createGroupButton}>
-            <Button
-              onPress={createNewGroup}
-              disabled={!groupName.trim()}
-              loading={isLoading}
-              gradientColors={[
-                gradientTheme.subtext,
-                gradientTheme.ctaMid1,
-                gradientTheme.ctaMid2,
-                gradientTheme.ctaEnd,
-              ]}
-              style={styles.actionButton}
+        ) : (
+          <View>
+            <View style={styles.pad}>
+              <SearchField value={search} onChangeText={setSearch} />
+            </View>
+            <Pressable
+              onPress={() => router.setParams({ isGroup: "1" })}
+              style={({ pressed }) => [styles.newGroupRow, pressed && { opacity: 0.7 }]}
             >
-              <Typos fontWeight={"800"} size={16} color={colors.light1}>
-                Create Group
-              </Typos>
-            </Button>
+              <View style={styles.groupTile}>
+                <Icon.UsersThree size={24} color={mocha.accentLight} />
+              </View>
+              <View>
+                <Text style={styles.contactName}>New Group</Text>
+                <Text style={styles.contactEmail}>Chat with several people</Text>
+              </View>
+            </Pressable>
+            <Text style={[styles.sectionLabel, styles.pad]}>Contacts</Text>
           </View>
         )}
-      </SafeAreaView>
-    </LinearGradient>
+
+        {/* CONTACTS */}
+        <FlatList
+          data={filtered}
+          keyExtractor={(u, i) => u.id || String(i)}
+          renderItem={renderContact}
+          showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+          ItemSeparatorComponent={() => <View style={styles.separator} />}
+          contentContainerStyle={{
+            paddingHorizontal: 20,
+            paddingBottom: isGroupModeInChat ? 12 : keyboardOpen ? 16 : clearance,
+          }}
+        />
+
+        {isGroupModeInChat && (
+          <View style={styles.createWrap}>
+            <CaramelButton
+              title="Create Group"
+              onPress={createNewGroup}
+              disabled={!canCreate}
+              loading={isLoading}
+            />
+          </View>
+        )}
+
+        {!keyboardOpen && <FloatingTabBar active={isGroupModeInChat ? "groups" : "chats"} />}
+      </View>
+    </ScreenWrapper>
   );
 };
 
 export default NewUserConversationModel;
 
 const styles = StyleSheet.create({
-  background: {
-    flex: 1,
-    width: "100%",
-  },
-  container: {
-    flex: 1,
-  },
-  customHeader: {
-    height: 50,
+  container: { flex: 1 },
+  pad: { paddingHorizontal: 20 },
+  header: {
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "space-between",
-    paddingHorizontal: spacingX._15,
-    backgroundColor: "transparent",
+    gap: 14,
+    paddingHorizontal: 20,
+    paddingTop: VerticalScale(10),
+    paddingBottom: VerticalScale(14),
   },
-  headerTitle: {
+  backCircle: {
+    width: VerticalScale(42),
+    height: VerticalScale(42),
+    borderRadius: VerticalScale(21),
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: mocha.glassFill,
+    borderWidth: 1,
+    borderColor: mocha.glassBorder,
+  },
+  title: { color: "#FFFFFF", fontFamily: fonts.extrabold, fontSize: VerticalScale(22) },
+  subtitle: { color: mocha.textMuted, fontFamily: fonts.medium, fontSize: VerticalScale(12) },
+  newGroupRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 14,
+    paddingHorizontal: 20,
+    paddingVertical: VerticalScale(16),
+  },
+  groupTile: {
+    width: 46,
+    height: 46,
+    borderRadius: 23,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "rgba(213,142,80,0.28)",
+    borderWidth: 1,
+    borderColor: mocha.glassBorderCaramel,
+  },
+  sectionLabel: {
+    color: mocha.accent,
+    fontFamily: fonts.bold,
+    fontSize: VerticalScale(12),
+    marginBottom: 6,
+  },
+  contactRow: { flexDirection: "row", alignItems: "center", gap: 14, paddingVertical: VerticalScale(11) },
+  contactName: { color: "#FFFFFF", fontFamily: fonts.bold, fontSize: VerticalScale(15) },
+  contactEmail: { color: mocha.textMuted, fontFamily: fonts.regular, fontSize: VerticalScale(12), marginTop: 1 },
+  separator: { height: StyleSheet.hairlineWidth, backgroundColor: "rgba(255,255,255,0.14)" },
+  onlineDot: {
     position: "absolute",
-    left: 0,
+    top: 0,
     right: 0,
-    textAlign: "center",
-  },
-
-  // Group Header & Ring Style
-  groupInfoContainer: {
-    alignItems: "center",
-    marginTop: spacingY._10,
-  },
-  avatarContainer: {
-    marginBottom: spacingY._5,
-    position: "relative",
-  },
-  profileRing: {
-    width: 120,
-    height: 120,
-    borderRadius: 60, // Must be exactly half of width/height for a perfect circle
+    width: 12,
+    height: 12,
+    borderRadius: 6,
+    backgroundColor: mocha.online,
     borderWidth: 2,
-    borderColor: colors.lavender,
-    alignItems: "center",
-    justifyContent: "center",
-    overflow: "hidden",
-    // iOS Shadow properties
-    shadowColor: colors.black,
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.3,
-    shadowRadius: 5,
-    // Android Elevation for shadow
-    elevation: 6,
+    borderColor: "#2A1812",
   },
-  editIcon: {
-    position: "absolute",
-    right: 2,
-    bottom: 2,
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    backgroundColor: gradientTheme.ctaMid1,
-    justifyContent: "center",
+  check: {
+    width: 26,
+    height: 26,
+    borderRadius: 13,
     alignItems: "center",
+    justifyContent: "center",
     borderWidth: 1.5,
-    borderColor: colors.white,
+    borderColor: "rgba(255,255,255,0.35)",
   },
-  groupNameContainer: {
-    width: "88%",
-    marginTop: spacingY._10,
+  checkOn: { backgroundColor: mocha.accent, borderColor: mocha.accent },
+  groupInfo: { paddingHorizontal: 20, alignItems: "stretch" },
+  ringsHost: { alignSelf: "center", alignItems: "center", justifyContent: "center", width: 190, height: 190 },
+  ringLayer: {
+    position: "absolute",
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: mocha.glassBorder,
+    backgroundColor: "rgba(255,255,255,0.05)",
   },
-
-  // Field Shell Input Styles (Matched with Login/Register)
-  fieldShell: {
+  pencil: {
+    position: "absolute",
+    right: 30,
+    bottom: 26,
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: mocha.accent,
+    borderWidth: 2,
+    borderColor: "#2A1812",
+  },
+  nameField: {
     flexDirection: "row",
     alignItems: "center",
     gap: 10,
-    backgroundColor: colors.light1,
+    height: VerticalScale(48),
+    marginTop: VerticalScale(10),
+    marginBottom: VerticalScale(16),
+    paddingHorizontal: 18,
+    borderRadius: 999,
+    backgroundColor: mocha.glassFill,
     borderWidth: 1,
-    borderColor: colors.border,
-    paddingVertical: 3,
-    paddingHorizontal: 12,
+    borderColor: mocha.glassBorder,
   },
-  shapeA: {
-    borderTopLeftRadius: 14,
-    borderBottomRightRadius: 14,
-    borderTopRightRadius: 8,
-    borderBottomLeftRadius: 8,
-  },
-  fieldShellFocused: {
-    borderColor: colors.gray1,
-    backgroundColor: "#ffffff",
-  },
-  iconWrap: {
-    width: 28,
-    height: 28,
-    backgroundColor: colors.light3,
-    alignItems: "center",
-    justifyContent: "center",
-    borderTopLeftRadius: 8,
-    borderBottomRightRadius: 8,
-    borderTopRightRadius: 3,
-    borderBottomLeftRadius: 3,
-  },
-  input: {
-    flex: 1,
-    fontSize: 15,
-    color: colors.black,
-  },
-
-  // Contact Row & Rings
-  contactList: {
-    gap: spacingY._10,
-    marginTop: spacingY._10,
-    paddingHorizontal: spacingX._15,
-  },
-  contactRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacingX._12,
-    paddingVertical: spacingY._5,
-    paddingHorizontal: spacingX._12,
-    borderRadius: radius._15,
-  },
-   avatarEdit: {
-      position: "absolute",
-  
-      width: VerticalScale(47),
-  
-      height: VerticalScale(47),
-  
-      borderTopLeftRadius: 15,
-  
-      borderBottomRightRadius: 15,
-  
-      borderTopRightRadius: 6,
-  
-      borderBottomLeftRadius: 6,
-  
-      overflow: "hidden",
-  
-      borderWidth: 1,
-  
-      borderColor: "rgba(255,255,255,0.55)",
-  
-      shadowColor: colors.black,
-  
-      shadowOffset: {
-        width: 0,
-        height: 3,
-      },
-  
-      shadowOpacity: 0.22,
-  
-      shadowRadius: 6,
-  
-      elevation: 6,
-    },
-  
-  selectedContact: {
-    backgroundColor: "rgba(255, 255, 255, 0.18)",
-  },
-    avatarEditGradient: {
-    flex: 1,
-
-    alignItems: "center",
-
-    justifyContent: "center",
-  },
-
-  contactAvatarRing: {
-    width: 48,
-    height: 48,
-    borderRadius: 24,
-    borderWidth: 1.5,
-    borderColor: "rgba(255, 255, 255, 0.4)",
-    alignItems: "center",
-    justifyContent: "center",
-    overflow: "hidden",
-  },
-  selectionIndicator: {
-    marginLeft: "auto",
-    marginRight: spacingX._10,
-  },
-  checkbox: {
-    width: 22,
-    height: 22,
-    borderRadius: 11,
-    borderWidth: 2,
-    borderColor: "rgba(255,255,255,0.7)",
-  },
-  checked: {
-    backgroundColor: gradientTheme.ctaMid3,
-    borderColor: colors.white,
-  },
-
-  // Bottom Action Button Style with safe padding for Android navigation bar / iOS home indicator
-  createGroupButton: {
-    position: "absolute",
-    bottom: 0,
-    left: 0,
-    right: 0,
-    paddingHorizontal: spacingX._20,
-    // Adds platform-specific padding so Android navigation bar doesn't overlap the create button
-    paddingTop: spacingY._10,
-    paddingBottom: Platform.OS === "android" ? spacingY._20 + 15 : spacingY._25,
-    backgroundColor: "transparent",
-  },
-  actionButton: {
-    width: "100%",
-    height: VerticalScale(50),
-    borderTopLeftRadius: 18,
-    borderBottomRightRadius: 18,
-    borderTopRightRadius: 6,
-    borderBottomLeftRadius: 6,
-    borderColor: colors.black,
-    borderWidth: 0.7,
-    justifyContent: "center",
-    alignItems: "center",
-  },
-    avatarFrame: {
-    alignItems: "center",
-
-    justifyContent: "center",
-
-backgroundColor: "#F1F0F2",
-
-    borderWidth: 2,
-
-    borderColor: "rgba(108,110,133,0.20)",
-
-    shadowColor: colors.black,
-
-    shadowOffset: {
-      width: 0,
-      height: 4,
-    },
-
-    shadowOpacity: 0.15,
-
-    shadowRadius: 10,
-
-    elevation: 5,
-
-    overflow: "hidden",
-  },
-
+  nameInput: { flex: 1, color: "#FFFFFF", fontFamily: fonts.medium, fontSize: 14, paddingVertical: 0 },
+  createWrap: { paddingHorizontal: 20, paddingTop: 8, paddingBottom: 4 },
 });

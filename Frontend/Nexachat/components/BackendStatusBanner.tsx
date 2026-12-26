@@ -6,6 +6,7 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { verifyApiConnection } from "@/services/apiHealth";
 import { colors, spacingX, spacingY } from "@/constants/theme";
 
@@ -26,9 +27,11 @@ import { colors, spacingX, spacingY } from "@/constants/theme";
 const CHECK_INTERVAL_MS = 30_000;
 
 const BackendStatusBanner: React.FC = () => {
+  // sits below the status bar / camera cutout using the live inset
+  const insets = useSafeAreaInsets();
   const [isDown, setIsDown] = useState(false);
   const [isRetrying, setIsRetrying] = useState(false);
-  const slideAnim = useRef(new Animated.Value(-60)).current;
+  const slideAnim = useRef(new Animated.Value(-160)).current;
 
   const runCheck = useCallback(async (): Promise<boolean> => {
     setIsRetrying(true);
@@ -48,7 +51,7 @@ const BackendStatusBanner: React.FC = () => {
 
   useEffect(() => {
     Animated.timing(slideAnim, {
-      toValue: isDown ? 0 : -60,
+      toValue: isDown ? 0 : -160,
       duration: 250,
       useNativeDriver: true,
     }).start();
@@ -62,7 +65,7 @@ const BackendStatusBanner: React.FC = () => {
     <Animated.View
       style={[
         styles.banner,
-        { transform: [{ translateY: slideAnim }] },
+        { paddingTop: insets.top + spacingY._10, transform: [{ translateY: slideAnim }] },
       ]}
     >
       <View style={styles.textContainer}>
@@ -96,7 +99,6 @@ const styles = StyleSheet.create({
     backgroundColor: "#C0392B",
     flexDirection: "row",
     alignItems: "center",
-    paddingTop: spacingY._10 ?? 40,
     paddingBottom: 12,
     paddingHorizontal: spacingX._15 ?? 16,
     gap: 10,

@@ -4,10 +4,12 @@ import {
   ReactNode,
   useContext,
   useEffect,
+  useRef,
   useState,
 } from "react";
 import { useRouter } from "expo-router";
-import { loginUser, registerUser, refreshAccessToken } from "@/services/authservices";
+import { loginUser, registerUser, refreshSession } from "@/services/authservices";
+import * as SplashScreen from "expo-splash-screen";
 import {
   getAccessToken,
   saveAuthSession,
@@ -16,7 +18,16 @@ import {
   isTokenExpired,
 } from "@/services/tokenStore";
 import { ConnectSocket, disconnectSocket } from "@/socket/sockets";
-import { registerAndSavePushToken } from "@/services/notificationService";
+import { installReceipts, resetReceipts } from "@/socket/receipts";
+import { startOutbox, stopOutbox } from "@/services/outbox";
+import { releaseVoicePlayer } from "@/services/voice/voicePlayer";
+import { setVoiceCacheAccount } from "@/services/voice/voiceCache";
+import {
+  registerAndSavePushToken,
+  setupNotificationsAfterLogin,
+  unregisterDevice,
+} from "@/services/notificationService";
+import NotificationBridge from "@/components/NotificationBridge";
 
 export const AuthContext = createContext<AuthContextProps>({
   token: null,
@@ -32,7 +43,15 @@ export const AuthContext = createContext<AuthContextProps>({
 export const AuthProvider = ({ children }: { children: ReactNode }) => {
   const [token, setToken] = useState<string | null>(null);
   const [user, setUser] = useState<UserProps | null>(null);
+  // session restored and the first signed-in screen chosen
+  const [ready, setReady] = useState(false);
   const router = useRouter();
+  // read by socket listeners, so they always act for the CURRENT account
+  const userIdRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    userIdRef.current = user?.id ?? (user as any)?._id ?? null;
+  }, [user]);
 
   useEffect(() => {
     // Any restore failure lands on the welcome screen.
@@ -42,16 +61,25 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     });
   }, []);
 
+  /*
+   * Boot routing happens as soon as the session is known: no timers.
+   * The native splash (held in app/_layout) is hidden only after the
+   * first real screen has been chosen, so a logged-in user never sees
+   * the welcome/auth screens flash first.
+   */
+  const finishBoot = (route: "/(main)/home" | "/(auth)/welcome") => {
+    router.replace(route);
+    requestAnimationFrame(() => {
+      SplashScreen.hideAsync().catch(() => {});
+    });
+  };
   const goTOHomeScreen = () => {
-    setTimeout(() => {
-      router.replace("/(main)/home");
-    }, 1500);
+    finishBoot("/(main)/home");
+    setReady(true);
+    // registers silently if allowed, or asks once ("Stay Connected")
+    void setupNotificationsAfterLogin().catch(() => {});
   };
-  const goTOWlecomeScreen = () => {
-    setTimeout(() => {
-      router.replace("/(auth)/welcome");
-    }, 1500);
-  };
+  const goTOWlecomeScreen = () => finishBoot("/(auth)/welcome");
 
   /** Persists a token and syncs session state from its claims. */
   const adoptSession = async (token: string) => {
@@ -60,10 +88,21 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     setUser(decodeAccessToken(token).user);
   };
 
-  /** Connects the socket, swallowing failure so login still completes. */
-  const connectSocketSafely = async () => {
+  /**
+   * Connects the socket and starts what rides on it: delivery receipts
+   * and the outbox. Failure is swallowed so login still completes; the
+   * socket keeps retrying on its own.
+   */
+  const connectSocketSafely = async (sessionToken?: string) => {
     try {
-      await ConnectSocket();
+      const socket = await ConnectSocket();
+      const uid = sessionToken
+        ? decodeAccessToken(sessionToken).user?.id ?? null
+        : userIdRef.current;
+      userIdRef.current = uid ?? userIdRef.current;
+      installReceipts(socket, () => userIdRef.current);
+      setVoiceCacheAccount(uid ?? userIdRef.current);
+      if (uid) await startOutbox(uid, socket);
     } catch (error) {
       console.log("Socket connection failed:", error);
     }
@@ -84,16 +123,26 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
        * this is the NORMAL path for a returning user, not an
        * error. Try a silent refresh before giving up.
        */
-      const refreshed = await refreshAccessToken();
+      const outcome = await refreshSession();
 
-      if (refreshed?.token) {
-        await adoptSession(refreshed.token);
-        await connectSocketSafely();
+      if (outcome.kind === "ok") {
+        await adoptSession(outcome.result.token);
+        await connectSocketSafely(outcome.result.token);
         goTOHomeScreen();
         return;
       }
 
-      // Refresh also failed -> truly logged out.
+      if (outcome.kind === "unreachable") {
+        // Offline / server asleep: keep the session (the refresh token is
+        // still stored). The socket retries and refreshes on reconnect.
+        setToken(storedToken);
+        setUser(decodeAccessToken(storedToken).user);
+        await connectSocketSafely(storedToken);
+        goTOHomeScreen();
+        return;
+      }
+
+      // The backend refused the refresh token -> truly logged out.
       await clearTokens();
       goTOWlecomeScreen();
       return;
@@ -102,7 +151,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     // Token still valid — user is logged in.
     setToken(storedToken);
     setUser(decodeAccessToken(storedToken).user);
-    await connectSocketSafely();
+    await connectSocketSafely(storedToken);
     goTOHomeScreen();
   };
 
@@ -114,9 +163,10 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
     await saveAuthSession(session);
     setToken(session.token);
     setUser(decodeAccessToken(session.token).user);
-    await ConnectSocket();
-    await registerAndSavePushToken(session.token);
+    await connectSocketSafely(session.token);
     router.replace("/(main)/home");
+    setReady(true);
+    void registerAndSavePushToken(session.token).catch(() => {});
   };
 
   const signIn = async (email: string, password: string) => {
@@ -135,6 +185,15 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
   };
 
   const signOut = async () => {
+    setReady(false);
+    // while the session is still valid: this phone stops getting this
+    // account's notifications
+    await unregisterDevice();
+    // nothing of this account keeps playing or stays readable
+    releaseVoicePlayer();
+    setVoiceCacheAccount(null);
+    stopOutbox();
+    resetReceipts();
     await clearTokens();
     await disconnectSocket();
     setToken(null);
@@ -146,6 +205,7 @@ export const AuthProvider = ({ children }: { children: ReactNode }) => {
       value={{ token, user, signIn, signOut, signUp, updateToken }}
     >
       {children}
+      <NotificationBridge ready={ready && !!user} />
     </AuthContext.Provider>
   );
 };
