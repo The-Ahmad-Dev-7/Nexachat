@@ -24,6 +24,8 @@ export interface UserProps {
   email: string;
   id?: string;
   avatar?: string | null;
+  /** assigned at registration (avatar_1..4); null on older accounts */
+  defaultAvatarId?: string | null;
 }
 
 export interface UserDataProps {
@@ -63,6 +65,8 @@ export type ScreenWrapperProps = {
   style?: ViewStyle;
   children?: ReactNode;
   isModal?: Boolean;
+  /** false on screens that own their bottom area (tab bar / pinned CTA) */
+  padBottom?: boolean;
   backgroundOpacity?: number;
   showPattren?: boolean;
 };
@@ -87,8 +91,11 @@ export type AvatarProps = {
   //Used for user profile pictures.
   size?: number;
   uri: string | null;
+  /** the user's assigned default picture (constants/avatars.ts) */
+  defaultAvatarId?: string | null;
   isGroup?: boolean;
   style?: ViewStyle;
+  testID?: string;
 };
 export type HeaderProps = {
   title?: string;
@@ -108,10 +115,13 @@ export type ConversationProps = {
     _id: string;
     name: string;
     avatar?: string | null;
+    defaultAvatarId?: string | null;
     email: string;
   }[];
 
   name?: string;
+  /** Per-user unread count (filled in by the backend, Task 7) */
+  unreadCount?: number;
 
   lastMessage: {
     _id: string;
@@ -129,8 +139,18 @@ export type ConversationListItemProps = {
   item: ConversationProps;
   showDivider: boolean;
   isGroup?: boolean;
+  /** other participant is online (direct chats) */
+  online?: boolean;
   /** expo-router singleton — supports push/replace/navigate with typed hrefs */
   router: typeof router;
+  /** long-press: the chat's context menu (Delete Chat) */
+  onLongPress?: (item: ConversationProps) => void;
+};
+export type VoiceMetaProps = {
+  durationMs: number;
+  waveform: number[];
+  mimeType: string;
+  size: number;
 };
 export type MessageProps = {
   _id: string;
@@ -139,13 +159,31 @@ export type MessageProps = {
     id: string;
     name: string;
     avatar?: string | null;
+    defaultAvatarId?: string | null;
   };
 
   content: string;
   attachment?: string | null;
-  /** How clients should render `attachment`: "image" | "video". */
+  /** How clients should render `attachment`: "image" | "video" | "audio". */
   attachmentType?: string | null;
+  /** voice messages: stored metadata (same waveform on every device) */
+  voice?: VoiceMetaProps | null;
+  /** created by forwarding another message */
+  forwarded?: boolean;
+  /** voice: mine = every recipient listened; theirs = I listened */
+  listened?: boolean;
+  /** outbox voice/media upload progress, 0..1 */
+  uploadProgress?: number | null;
   createdAt: string;
+  conversationId?: string;
+  /** own messages only: the id this device generated when sending */
+  clientMessageId?: string | null;
+  /** own messages only: server-derived delivery state */
+  status?: "sent" | "delivered" | "read";
+  /** "Delete for everyone": content/media are gone, show a placeholder */
+  deleted?: boolean;
+  /** not acknowledged by the server yet (outbox) */
+  local?: "pending" | "failed";
 };
 export type ActivityIndicatorProps = {
   size: string;

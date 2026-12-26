@@ -342,13 +342,13 @@
 
 
 import {
-  StyleSheet,
-  View,
-  TouchableOpacity,
+  ActivityIndicator,
+  FlatList,
+  Pressable,
   ScrollView,
-  TextInput,
-  Image,
-    Keyboard,
+  StyleSheet,
+  Text,
+  View,
 } from "react-native";
 import React, { useEffect, useMemo, useState } from "react";
 import {
@@ -357,28 +357,56 @@ import {
   newMessage,
 } from "@/socket/socketEvents";
 import ScreenWrapper from "@/components/ScreenWrapper";
-import Typos from "@/components/typos";
-import { gradientTheme, colors, radius, spacingX, spacingY } from "@/constants/theme";
+import { fonts, mocha, tabBarMetrics } from "@/constants/theme";
 import { useAuth } from "@/context/authcontext";
 import * as Icon from "phosphor-react-native";
-import { useRouter } from "expo-router";
+import { useLocalSearchParams, useRouter } from "expo-router";
 import { useFocusEffect } from "expo-router/react-navigation";
 import { VerticalScale } from "@/utils/styling";
 import MyConversationList from "@/components/conversationList";
 import Avatar from "@/components/Avatar";
-import Button from "@/components/Button";
+import Logo from "@/components/Logo";
+import GlassSurface from "@/components/GlassSurface";
+import SearchField from "@/components/SearchField";
+import FloatingTabBar from "@/components/FloatingTabBar";
+import { useBottomClearance } from "@/hooks/useBottomClearance";
 import { ConversationProps, ResponseProps } from "@/types";
-import { LinearGradient } from "expo-linear-gradient";
+import { takeChatPhoto } from "@/services/mediaService";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { getSocket } from "@/socket/sockets";
+import { usePresence } from "@/socket/presence";
+import { showDialog, showToast } from "@/components/ThemedDialog";
+import { deleteConversationRequest } from "@/services/chatApi";
+import { dismissConversationNotifications } from "@/services/notificationService";
+
+type Chip = "all" | "direct" | "groups";
+const CHIPS: { key: Chip; label: string }[] = [
+  { key: "all", label: "All" },
+  { key: "direct", label: "Direct" },
+  { key: "groups", label: "Groups" },
+];
+
 const Home = () => {
   const { user } = useAuth();
-  const [selectTab, setselectedTab] = useState(0);
+  const insets = useSafeAreaInsets();
+  const listPadding = useBottomClearance();
+  const { filter } = useLocalSearchParams<{ filter?: string }>();
+  const [chip, setChip] = useState<Chip>("all");
   const [loading, setLoading] = useState(false);
   const [conversation, setConversations] = useState<ConversationProps[]>([]);
   const [searchText, setSearchText] = useState("");
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [sendingPhoto, setSendingPhoto] = useState(false);
   const router = useRouter();
+  const onlineIds = usePresence();
 
-  // ✅ FIX: some auth payloads use `_id` instead of `id`. Fall back so
-  // the "other participant" comparison below actually works.
+  // The floating tab bar drives the chip: Chats -> All, Groups -> Groups
+  useEffect(() => {
+    if (filter === "groups") setChip("groups");
+    else if (filter === "all") setChip((c) => (c === "groups" ? "all" : c));
+  }, [filter]);
+
+  // some auth payloads use `_id` instead of `id`. Fall back so this never goes undefined.
   const currentUserId = user?.id || (user as any)?._id;
 
   useEffect(() => {
@@ -392,7 +420,37 @@ const Home = () => {
     };
   }, []);
 
- 
+  // Live unread counts pushed by the server (new message / markRead from any device)
+  useEffect(() => {
+    const socket = getSocket();
+    if (!socket) return;
+    const onUnread = (p: { conversationId: string; unreadCount: number }) => {
+      setConversations((prev) =>
+        prev.map((c) =>
+          c._id === p.conversationId ? { ...c, unreadCount: p.unreadCount } : c
+        )
+      );
+    };
+    socket.on("unreadUpdate", onUnread);
+
+    // "Delete chat" from this or another of my devices
+    const onChatDeleted = (p: { conversationId: string }) => {
+      setConversations((prev) => prev.filter((c) => c._id !== p.conversationId));
+    };
+    socket.on("conversationDeleted", onChatDeleted);
+
+    // a deleted message may have been the preview: the server recomputes it
+    const onMessageDeleted = () => getconversation(null);
+    socket.on("messageDeleted", onMessageDeleted);
+
+    return () => {
+      socket.off("unreadUpdate", onUnread);
+      socket.off("conversationDeleted", onChatDeleted);
+      socket.off("messageDeleted", onMessageDeleted);
+    };
+  }, []);
+
+  // Refresh whenever the screen regains focus (e.g. after creating a group)
   useFocusEffect(
     React.useCallback(() => {
       getconversation(null);
@@ -419,16 +477,13 @@ const Home = () => {
     setConversations((prev) => {
       const existsAlready = prev.some((item) => item._id == ConversationId);
 
-      // dropping the update.
       if (!existsAlready) {
         getconversation(null);
         return prev;
       }
 
       return prev.map((item) =>
-        item._id == ConversationId
-          ? { ...item, lastMessage: res.data }
-          : item
+        item._id == ConversationId ? { ...item, lastMessage: res.data } : item
       );
     });
   };
@@ -439,36 +494,32 @@ const Home = () => {
     );
   };
 
-  let directConversation = conversation
-    .filter((item: ConversationProps) => item.type == "direct")
-    .sort((a: ConversationProps, b: ConversationProps) => {
-      const aDate = a.lastMessage?.createdAt || a.createdAt;
-      const bDate = b.lastMessage?.createdAt || b.createdAt;
-      return new Date(bDate).getTime() - new Date(aDate).getTime();
-    });
+  const byRecent = (a: ConversationProps, b: ConversationProps) => {
+    const aDate = a.lastMessage?.createdAt || a.createdAt;
+    const bDate = b.lastMessage?.createdAt || b.createdAt;
+    return new Date(bDate).getTime() - new Date(aDate).getTime();
+  };
 
-  let groupConversation = conversation
-    .filter((item: ConversationProps) => item.type == "group")
-    .sort((a: ConversationProps, b: ConversationProps) => {
-      const aDate = a.lastMessage?.createdAt || a.createdAt;
-      const bDate = b.lastMessage?.createdAt || b.createdAt;
-      return new Date(bDate).getTime() - new Date(aDate).getTime();
-    });
+  const directConversation = useMemo(
+    () => conversation.filter((c) => c.type == "direct").sort(byRecent),
+    [conversation]
+  );
 
-  const filteredDirect = useMemo(() => {
-    if (!searchText.trim()) return directConversation;
-    return directConversation.filter((item: any) => {
-      const other = getOtherParticipant(item);
-      return other?.name?.toLowerCase().includes(searchText.toLowerCase());
+  // One list for the selected chip; search filters whichever is selected
+  const visible = useMemo(() => {
+    const pool =
+      chip === "direct"
+        ? directConversation
+        : chip === "groups"
+        ? conversation.filter((c) => c.type == "group").sort(byRecent)
+        : [...conversation].sort(byRecent);
+    const q = searchText.trim().toLowerCase();
+    if (!q) return pool;
+    return pool.filter((item: any) => {
+      const name = item.type === "direct" ? getOtherParticipant(item)?.name : item.name;
+      return name?.toLowerCase().includes(q);
     });
-  }, [searchText, conversation, currentUserId]);
-
-  const filteredGroup = useMemo(() => {
-    if (!searchText.trim()) return groupConversation;
-    return groupConversation.filter((item: any) =>
-      item?.name?.toLowerCase().includes(searchText.toLowerCase())
-    );
-  }, [searchText, conversation]);
+  }, [chip, searchText, conversation, currentUserId]);
 
   const avatarRowItems = useMemo(() => {
     return directConversation.slice(0, 5).map((item: any) => {
@@ -478,6 +529,7 @@ const Home = () => {
         otherUserId: other?._id ?? other?.id ?? null,
         name: other?.name ?? "—",
         avatar: other?.avatar ?? null,
+        defaultAvatarId: other?.defaultAvatarId ?? null,
         type: item.type,
         participants: item.participants, // pass through untouched, matches MyConversationList
       };
@@ -504,316 +556,306 @@ const Home = () => {
     });
   };
 
+  /*
+   * Long-press a chat: context menu -> themed confirmation -> backend.
+   * Per-user and persistent: the server sets this user's history
+   * boundary; the other participants keep their history and group
+   * membership is untouched.
+   */
+  const handleConversationLongPress = async (item: ConversationProps) => {
+    const isGroup = item.type === "group";
+    const name = (isGroup ? item.name : getOtherParticipant(item)?.name) || "this chat";
+
+    const menu = await showDialog({
+      title: name,
+      buttons: [
+        {
+          text: "Delete Chat",
+          style: "destructive",
+          icon: <Icon.TrashIcon size={17} color="#FFF5EB" weight="bold" />,
+        },
+        { text: "Cancel", style: "cancel" },
+      ],
+    });
+    if (menu !== 0) return;
+
+    const confirmed = await showDialog({
+      title: "Delete Chat?",
+      message: isGroup
+        ? `This will permanently remove your existing conversation history in ${name} from your account. You will stay a member of the group.`
+        : `This will permanently remove your existing conversation history with ${name} from your account. You can start a new conversation with this contact at any time.`,
+      buttons: [
+        { text: "Cancel", style: "cancel" },
+        { text: "Delete Chat", style: "destructive" },
+      ],
+    });
+    if (confirmed !== 1) return;
+
+    const result = await deleteConversationRequest(item._id);
+    if (!result.ok) {
+      await showDialog({
+        title: "Couldn't delete chat",
+        message:
+          result.status === 0
+            ? "You're offline. Check your connection and try again."
+            : result.message || "Something went wrong. Please try again.",
+      });
+      return;
+    }
+
+    setConversations((prev) => prev.filter((c) => c._id !== item._id));
+    void dismissConversationNotifications(item._id);
+    showToast("Chat deleted");
+  };
+
+  // 0 = New Chat, 1 = New Group (same screen, isGroup param)
+  const openNew = (group: boolean) => {
+    setMenuOpen(false);
+    router.push({
+      pathname: "/(main)/NewUserConversationModel",
+      params: { isGroup: group ? "1" : "0" },
+    });
+  };
+
+  // Camera: capture -> "Send To" (preview, caption, recipients). The photo
+  // is uploaded there, once, only when the user actually sends it.
+  // Cancelling the camera (or a denied permission) simply stays here.
+  const handleCamera = async () => {
+    if (sendingPhoto) return;
+    setSendingPhoto(true);
+    try {
+      const uri = await takeChatPhoto();
+      if (!uri) return;
+      router.push({
+        pathname: "/(main)/ForwardPicker",
+        params: { localUri: uri, mediaType: "image" },
+      });
+    } finally {
+      setSendingPhoto(false);
+    }
+  };
+
+  const emptyText =
+    chip === "groups" ? "No group created yet" : "You don't have any messages yet";
+
   return (
-    <ScreenWrapper showPattren={true}>
-   <LinearGradient
-  colors={[
-    gradientTheme.stop3,
-    gradientTheme.stop2,
-    gradientTheme.stop3,
-    gradientTheme.stop4,
-    gradientTheme.stop5,
-  ]}
-  
-start={{ x: 1, y: 0 }}
-end={{ x: 0, y: 1 }}
-  style={StyleSheet.absoluteFill}
->
-        {/* ===== GRADIENT HEADER — hard cut to black, literal reference match ===== */}
-        <View style={styles.gradientHeader}>
-        <View style={styles.searchRow}>
-  <View style={styles.searchBar}>
-    <Icon.MagnifyingGlass
-      size={14}
-      weight="bold"
-      color="rgba(255,255,255,0.68)"
-    />
-
-    <TextInput
-      placeholder="Search..."
-      placeholderTextColor="rgba(255, 255, 255, 0.99)"
-      value={searchText}
-      onChangeText={setSearchText}
-      style={styles.searchInput}
-      returnKeyType="search"
-      autoCorrect={false}
-    />
-
-    {searchText.length > 0 && (
-      <TouchableOpacity
-        activeOpacity={0.7}
-        hitSlop={{
-          top: 8,
-          bottom: 8,
-          left: 8,
-          right: 8,
-        }}
-        onPress={() => setSearchText("")}
-      >
-        <Icon.X
-          size={14}
-          weight="bold"
-          color="rgba(255,255,255,0.68)"
-        />
-      </TouchableOpacity>
-    )}
-  </View>
-
-  <TouchableOpacity
-  activeOpacity={0.8}
-  onPress={() => router.push("/profileDashboard")}      ////////////////////////////////////////////
-  hitSlop={{
-    top: 10,
-    bottom: 10,
-    left: 10,
-    right: 10,
-  }}
->
-  <Icon.GearSix
-    size={24}
-    weight="regular"
-    color="rgba(255,255,255,0.68)"
-  />
-</TouchableOpacity>
-</View>
-
-          <Typos
-            color={colors.white}
-            size={29}
-            fontWeight={"800"}
-            style={{ marginTop: spacingY._20, lineHeight: 34 }}
-            textProps={{ numberOfLines: 2 }}
-          >
-            Let's Stay{"\n"}Connected  
-          </Typos>
-
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            style={{ marginTop: spacingY._20 }}
-            contentContainerStyle={{ gap: 14, paddingRight: 20 }}
-          >
-            <View style={{ alignItems: "center" }}>
-              <TouchableOpacity
-         
-                style={styles.addAvatar}
-                onPress={() =>
-                  router.push({
-                    pathname: "/(main)/NewUserConversationModel",
-                    params: { isGroup: String(selectTab) },
-                  })
-                }
-              >
-                <Icon.Plus size={20} color="rgba(255, 255, 255, 0.99)" />
-              </TouchableOpacity>
-              <Typos size={12} color={"rgba(255,255,255,0.99)"} style={{ marginTop: 6 }}>
-                Add
-              </Typos>
-            </View>
-
-        
-            {avatarRowItems.map((item) => (
-              <TouchableOpacity
-                key={item.id}
-                style={{ alignItems: "center" }}
-                activeOpacity={0.7}
-                onPress={() => handleAvatarPress(item)}
-              >
-            
-                <View style={styles.storyAvatarRing}>
-                  
-                  <Avatar uri={item.avatar ?? null} size={58} isGroup={false} />
-                </View>
-                <Typos size={14} color={"rgb(255, 255, 255)"} style={{ marginTop: 6 }}>
-                  {item.name?.split(" ")?.[0] ?? "—"}
-                </Typos>
-              </TouchableOpacity>
-            ))}
-          </ScrollView>
-        </View>
-
-        {/* ===== BLACK LIST ZONE — no dividers, spacing-only separation ===== */}
-        <View style={styles.content}>
-          <View style={styles.tabs}>
-            <TouchableOpacity
-              onPress={() => setselectedTab(0)}
-              style={[styles.tabStyle, selectTab == 0 && styles.activeTabStyle]}
-            >
-              <Typos color={selectTab == 0 ? gradientTheme.bgPureBlack : colors.white} size={15} fontWeight="700">
-                Direct Messages
-              </Typos>
-            </TouchableOpacity>
-            <TouchableOpacity
-              onPress={() => setselectedTab(1)}
-              style={[styles.tabStyle, selectTab == 1 && styles.activeTabStyle]}
-            >
-              <Typos color={selectTab == 1 ? gradientTheme.bgPureBlack : colors.white} size={15} fontWeight="700">
-                Groups
-              </Typos>
-            </TouchableOpacity>
+    <ScreenWrapper padBottom={false}>
+      <View style={styles.container}>
+        {/* ===== Header ===== */}
+        <View style={styles.header}>
+          <View style={styles.brand}>
+            <Logo size={VerticalScale(34)} />
+            <Text style={styles.brandText}>NexaChat</Text>
           </View>
-
-          <ScrollView 
-          showsVerticalScrollIndicator={false}
-           contentContainerStyle={{
-             paddingVertical: spacingY._20
-              }}>
-            <View style={styles.conversationList}>
-            {selectTab == 0 &&
-  filteredDirect.map((item: ConversationProps, index) => (
-    <View key={item._id || index}>
-      <MyConversationList
-        item={item}
-        router={router}
-        showDivider={false}
-      />
-
-      {index < filteredDirect.length - 1 && (
-        <View style={styles.contactSeparator} />
-      )}
-    </View>
-  ))}
-              {selectTab == 1 &&
-                filteredGroup.map((item: any, index) => (
-                  <MyConversationList key={index} item={item} router={router} showDivider={true} />
-                ))}
-            </View>
-
-            {!loading && selectTab == 0 && filteredDirect.length === 0 && (
-              <Typos size={15} fontWeight="600" color={"rgba(255, 255, 255, 0.95)"} style={{ textAlign: "center", marginTop: spacingY._20 }}>
-                You don't have any messages yet
-              </Typos>
-            )}
-            {!loading && selectTab == 1 && filteredGroup.length === 0 && (
-              <Typos
-               size={15}
-                fontWeight="600" 
-                color={"rgba(255, 255, 255, 0.93)"}
-                 style={{ 
-                  textAlign: "center",
-                   marginTop: spacingY._20
-                    }}>
-                No group created yet
-              </Typos>
-            )}
-          </ScrollView>
+          <View style={styles.headerButtons}>
+            <Pressable
+              onPress={handleCamera}
+              accessibilityLabel="Take a photo"
+              style={({ pressed }) => [styles.roundBtn, pressed && { opacity: 0.7 }]}
+            >
+              {sendingPhoto ? (
+                <ActivityIndicator size="small" color={mocha.accentLight} />
+              ) : (
+                <Icon.Camera size={VerticalScale(20)} color={mocha.accentLight} />
+              )}
+            </Pressable>
+            <Pressable
+              onPress={() => setMenuOpen((o) => !o)}
+              accessibilityLabel="Menu"
+              style={({ pressed }) => [styles.roundBtn, pressed && { opacity: 0.7 }]}
+            >
+              <Icon.DotsThreeVertical size={VerticalScale(22)} weight="bold" color={mocha.accentLight} />
+            </Pressable>
+          </View>
         </View>
 
-        <Button
-          style={styles.floatingButton}
-          gradientColors={[gradientTheme.ctaStart, gradientTheme.ctaMid1, gradientTheme.ctaMid2, gradientTheme.ctaEnd]}
-          onPress={() =>
-            router.push({
-              pathname: "/(main)/NewUserConversationModel",
-              params: { isGroup: String(selectTab) },
-            })
-          }
+        <View style={styles.pad}>
+          <SearchField value={searchText} onChangeText={setSearchText} />
+        </View>
+
+        {/* ===== Story row ===== */}
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          style={{ flexGrow: 0, marginTop: VerticalScale(16) }}
+          contentContainerStyle={{ gap: 14, paddingHorizontal: 20 }}
         >
-          <Icon.Plus color="#FFFFFF" size={VerticalScale(32)} weight="bold" />
-        </Button>
-    </LinearGradient>
+          <Pressable style={styles.story} onPress={() => openNew(chip === "groups")}>
+            <View>
+              <View style={styles.ring}>
+                <Avatar uri={user?.avatar ?? null} defaultAvatarId={user?.defaultAvatarId} size={56} />
+              </View>
+              <View style={styles.plusBadge}>
+                <Icon.Plus size={11} weight="bold" color={mocha.onCaramel} />
+              </View>
+            </View>
+            <Text style={styles.storyName}>Me</Text>
+          </Pressable>
+
+          {avatarRowItems.map((item) => (
+            <Pressable key={item.id} style={styles.story} onPress={() => handleAvatarPress(item)}>
+              <View style={styles.ring}>
+                <Avatar
+                  uri={item.avatar ?? null}
+                  defaultAvatarId={item.defaultAvatarId}
+                  size={56}
+                  isGroup={false}
+                />
+              </View>
+              <Text style={styles.storyName} numberOfLines={1}>
+                {item.name?.split(" ")?.[0] ?? "—"}
+              </Text>
+            </Pressable>
+          ))}
+        </ScrollView>
+
+        {/* ===== Chips ===== */}
+        <View style={styles.chips}>
+          {CHIPS.map((c) => {
+            const on = chip === c.key;
+            return (
+              <Pressable
+                key={c.key}
+                onPress={() => setChip(c.key)}
+                style={({ pressed }) => [styles.chip, on && styles.chipOn, pressed && { opacity: 0.8 }]}
+              >
+                <Text style={[styles.chipText, on && styles.chipTextOn]}>{c.label}</Text>
+              </Pressable>
+            );
+          })}
+        </View>
+
+        {/* ===== List ===== */}
+        <FlatList
+          data={visible}
+          keyExtractor={(item, index) => item._id || String(index)}
+          showsVerticalScrollIndicator={false}
+          keyboardShouldPersistTaps="handled"
+          contentContainerStyle={{ paddingHorizontal: 20, paddingBottom: listPadding }}
+          renderItem={({ item, index }) => (
+            <MyConversationList
+              item={item}
+              router={router}
+              onLongPress={handleConversationLongPress}
+              showDivider={index < visible.length - 1}
+              online={
+                item.type === "direct" &&
+                onlineIds.has(String(getOtherParticipant(item)?._id ?? ""))
+              }
+            />
+          )}
+          ListEmptyComponent={
+            !loading ? <Text style={styles.empty}>{emptyText}</Text> : null
+          }
+        />
+
+        {/* ===== Menu (anchored under the header, inside the insets) ===== */}
+        {menuOpen && (
+          <>
+            <Pressable style={StyleSheet.absoluteFill as any} onPress={() => setMenuOpen(false)} />
+            <GlassSurface blur intensity={50} caramel style={[styles.menu, { top: VerticalScale(64) }]}>
+              <View style={styles.menuDark} />
+              <MenuItem label="New Chat" icon={<Icon.ChatCircle size={18} color={mocha.accentLight} />} onPress={() => openNew(false)} />
+              <MenuItem label="New Group" icon={<Icon.UsersThree size={18} color={mocha.accentLight} />} onPress={() => openNew(true)} />
+              <MenuItem
+                label="Settings"
+                icon={<Icon.GearSix size={18} color={mocha.accentLight} />}
+                onPress={() => {
+                  setMenuOpen(false);
+                  router.push("/(main)/AppSettings");
+                }}
+              />
+            </GlassSurface>
+          </>
+        )}
+
+        <FloatingTabBar
+          active={chip === "groups" ? "groups" : "chats"}
+          isRoot
+          onPlus={() => openNew(chip === "groups")}
+        />
+      </View>
     </ScreenWrapper>
-   
   );
 };
+
+const MenuItem = ({ label, icon, onPress }: { label: string; icon: React.ReactNode; onPress: () => void }) => (
+  <Pressable onPress={onPress} style={({ pressed }) => [styles.menuItem, pressed && { opacity: 0.6 }]}>
+    {icon}
+    <Text style={styles.menuText}>{label}</Text>
+  </Pressable>
+);
 
 export default Home;
 
 const styles = StyleSheet.create({
-  container: {
-     flex: 1
-     },
-  gradientHeader: {
-    paddingHorizontal: spacingX._20,
-    paddingTop: spacingY._5,
-    paddingBottom: spacingY._20,
-  },
-  searchRow: {
-     flexDirection: "row", 
-     alignItems: "center", 
-     gap: spacingX._12
-     },
-  searchBar: {
-    flex: 1,
+  container: { flex: 1 },
+  pad: { paddingHorizontal: 20 },
+  header: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 10,
-    height: 46,
-    borderRadius: 23,
-    paddingHorizontal: 14,
-    backgroundColor: "rgba(255,255,255,0.18)",
+    justifyContent: "space-between",
+    paddingHorizontal: 20,
+    paddingTop: VerticalScale(10),
+    paddingBottom: VerticalScale(12),
   },
-  searchInput: {
-     flex: 1, 
-     color: colors.white,
-      fontSize: 15
-     },
-  addAvatar: {
-    width: 58, 
-    height: 58, 
-    borderRadius: 29,
-    borderWidth: 2, 
-    borderStyle: "dashed",
-    borderColor: "rgba(255,255,255,0.4)",
-    alignItems: "center", 
+  brand: { flexDirection: "row", alignItems: "center", gap: 8 },
+  brandText: { color: "#FFFFFF", fontFamily: fonts.extrabold, fontSize: VerticalScale(24) },
+  headerButtons: { flexDirection: "row", gap: 10 },
+  roundBtn: {
+    width: VerticalScale(40),
+    height: VerticalScale(40),
+    borderRadius: VerticalScale(20),
+    alignItems: "center",
     justifyContent: "center",
+    backgroundColor: mocha.glassFill,
+    borderWidth: 1,
+    borderColor: mocha.glassBorderCaramel,
   },
-  // ✅ UPDATED: this now just frames whatever the shared <Avatar> component
-  // renders (photo OR its own default avatar) with a themed ring border,
-  // matching the reference image. Sized slightly larger than the 54px
-  // Avatar so the border doesn't clip the circle.
-  storyAvatarRing: {
-    width: 58,
-    height: 58,
-    borderRadius: 29,
+  story: { alignItems: "center", width: VerticalScale(66) },
+  ring: {
+    padding: 2,
+    borderRadius: 999,
     borderWidth: 2,
-    borderColor: "rgba(255, 255, 255, 0.57)",
+    borderColor: mocha.accent,
+  },
+  plusBadge: {
+    position: "absolute",
+    right: 0,
+    bottom: 0,
+    width: 18,
+    height: 18,
+    borderRadius: 9,
+    backgroundColor: mocha.accent,
     alignItems: "center",
     justifyContent: "center",
-    overflow: "hidden",
+    borderWidth: 1.5,
+    borderColor: "#2A1812",
   },
-  content: {
-    flex: 1,
-    backgroundColor: gradientTheme.bgPureBlack,
-    borderTopLeftRadius: radius._30,
-    borderTopRightRadius: radius._30,
-    borderCurve: "continuous",
-    paddingHorizontal: spacingX._20,
-    paddingTop: spacingY._20,
-  },
-  tabs: { flexDirection: "row", gap: spacingX._10 },
-  tabStyle: {
-    flex: 1,
-    paddingVertical: spacingY._10,
-    paddingHorizontal: spacingX._20,
-    borderRadius: radius.full,
-    backgroundColor: "rgba(255,255,255,0.08)",
+  storyName: { color: "#FFFFFF", fontFamily: fonts.medium, fontSize: VerticalScale(12), marginTop: 6 },
+  chips: { flexDirection: "row", gap: 10, paddingHorizontal: 20, marginTop: VerticalScale(14), marginBottom: 4 },
+  chip: {
+    paddingHorizontal: 20,
+    height: VerticalScale(36),
+    borderRadius: 999,
     alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: mocha.glassFill,
+    borderWidth: 1,
+    borderColor: mocha.glassBorder,
   },
-  activeTabStyle:
-   { backgroundColor: colors.white },
-  conversationList: 
-  { 
-    paddingVertical: spacingY._10 
+  chipOn: { backgroundColor: "rgba(213,142,80,0.30)", borderColor: mocha.glassBorderCaramel },
+  chipText: { color: mocha.textMuted, fontFamily: fonts.semibold, fontSize: VerticalScale(13) },
+  chipTextOn: { color: "#FFFFFF", fontFamily: fonts.bold },
+  empty: {
+    textAlign: "center",
+    marginTop: VerticalScale(30),
+    color: mocha.textMuted,
+    fontFamily: fonts.semibold,
+    fontSize: VerticalScale(15),
   },
-floatingButton: {
-  height: VerticalScale(52),
-  width: VerticalScale(52),
-  borderRadius: VerticalScale(26),
-  position: "absolute",
-  bottom: VerticalScale(30),
-  right: VerticalScale(30),
-  alignItems: "center",
-  justifyContent: "center",
-  overflow: "hidden",
-  borderWidth: 2,
-  borderColor: "rgba(255,255,255,0.35)",
-},
-  contactSeparator: {
-  height: 0.5,
-  backgroundColor: "rgba(255, 255, 255, 0.30)",
-  marginLeft: 70,
-  marginRight: 2,
-  marginVertical: 1.5,
-},
+  menu: { position: "absolute", right: 20, minWidth: 180, borderRadius: 16, paddingVertical: 6 },
+  menuDark: { position: "absolute", top: 0, left: 0, right: 0, bottom: 0, backgroundColor: "rgba(22,11,8,0.88)" },
+  menuItem: { flexDirection: "row", alignItems: "center", gap: 12, paddingHorizontal: 16, paddingVertical: 12 },
+  menuText: { color: "#FFFFFF", fontFamily: fonts.semibold, fontSize: 14 },
 });

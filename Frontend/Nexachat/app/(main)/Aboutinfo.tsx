@@ -3,17 +3,30 @@ import {
   StyleSheet,
   Text,
   View,
-  SafeAreaView,
   ScrollView,
   TouchableOpacity,
   Linking,
-  Image,
   StatusBar,
 } from "react-native";
+import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import { LinearGradient } from "expo-linear-gradient";
+import { useRouter } from "expo-router";
+import Constants from "expo-constants";
+import Logo from "@/components/Logo";
 
-export default function AboutScreen({ navigation }: { navigation: any }) {
+// The real app version from app.json, never a hardcoded string.
+const APP_VERSION = Constants.expoConfig?.version ?? "1.0.0";
+
+// expo-router does not pass a `navigation` prop to route components, so the
+// old `navigation.goBack()` threw on tap. Use the router instead.
+export default function AboutScreen() {
+  const router = useRouter();
+  const goBack = () => {
+    if (router.canGoBack()) router.back();
+    else router.replace("/(main)/home");
+  };
+
   const handleOpenLink = (url: string) => {
     Linking.openURL(url).catch((err) =>
       console.error("An error occurred", err)
@@ -29,13 +42,13 @@ export default function AboutScreen({ navigation }: { navigation: any }) {
         style={StyleSheet.absoluteFill}
       />
 
-      <SafeAreaView style={styles.safeArea}>
+      <SafeAreaView style={styles.safeArea} edges={["top", "left", "right"]}>
         {/* HEADER */}
         <View style={styles.header}>
           <TouchableOpacity
             activeOpacity={0.7}
             style={styles.backButton}
-            onPress={() => navigation.goBack()}
+            onPress={goBack}
           >
             <Ionicons name="chevron-back" size={23} color="#FFFFFF" />
           </TouchableOpacity>
@@ -55,16 +68,8 @@ export default function AboutScreen({ navigation }: { navigation: any }) {
             <View style={styles.logoGlow} />
 
             <View style={styles.logoWrapper}>
-              <LinearGradient
-                colors={["#FFFFFF", "#E8E2D8"]}
-                style={styles.logoBackground}
-              >
-                <Image
-                  source={require("../../assets/images/Applogo.png")}
-                  style={styles.logo}
-                  resizeMode="contain"
-                />
-              </LinearGradient>
+              {/* the app icon itself, same art as the launcher */}
+              <Logo variant="tile" size={96} />
             </View>
 
             <Text style={styles.appName}>NexaChat</Text>
@@ -75,7 +80,7 @@ export default function AboutScreen({ navigation }: { navigation: any }) {
 
             <View style={styles.versionBadge}>
               <View style={styles.versionDot} />
-              <Text style={styles.versionText}>Version 2.0.0</Text>
+              <Text style={styles.versionText}>Version {APP_VERSION}</Text>
             </View>
           </View>
 
@@ -230,11 +235,7 @@ export default function AboutScreen({ navigation }: { navigation: any }) {
           {/* FOOTER */}
           <View style={styles.footer}>
             <View style={styles.footerLogo}>
-              <Image
-                source={require("../../assets/images/Applogo.png")}
-                style={styles.footerLogoImage}
-                resizeMode="contain"
-              />
+              <Logo size={28} />
             </View>
 
             <Text style={styles.footerBrand}>NexaChat</Text>

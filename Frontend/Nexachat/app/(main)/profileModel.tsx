@@ -359,38 +359,35 @@
 
 import React, { useEffect, useState } from "react";
 import {
-  ActivityIndicator,
-  Alert,
+  Keyboard,
   KeyboardAvoidingView,
   Platform,
+  Pressable,
   ScrollView,
   StyleSheet,
+  Text,
   TextInput,
-  TouchableOpacity,
   View,
   useWindowDimensions,
 } from "react-native";
+import { themedAlert } from "@/components/ThemedDialog";
 import { LinearGradient } from "expo-linear-gradient";
 import * as Icon from "phosphor-react-native";
 import * as ImagePicker from "expo-image-picker";
 import { useRouter } from "expo-router";
-import { useSafeAreaInsets } from "react-native-safe-area-context";
 
 import BackButton from "@/components/BackButton";
-import Button from "@/components/Button";
-import Typos from "@/components/typos";
 import Avatar from "@/components/Avatar";
+import { customAvatarUri } from "@/constants/avatars";
+import ScreenWrapper from "@/components/ScreenWrapper";
+import CaramelButton from "@/components/CaramelButton";
+import FloatingTabBar from "@/components/FloatingTabBar";
+import { useBottomClearance } from "@/hooks/useBottomClearance";
 
-import {
-  colors,
-  gradientTheme,
-  radius,
-  spacingX,
-  spacingY,
-} from "@/constants/theme";
-
+import { fonts, mocha } from "@/constants/theme";
 import { VerticalScale } from "@/utils/styling";
 import { useAuth } from "@/context/authcontext";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { UserDataProps } from "@/types";
 import { UpdatedProfile } from "@/socket/socketEvents";
 import { ReadyToUploadFile } from "@/services/imageService";
@@ -415,13 +412,12 @@ const ProfileField = ({
   return (
     <View style={styles.fieldBlock}>
       <View style={styles.fieldLabelRow}>
-        <Typos style={styles.fieldLabel}>{label}</Typos>
+        <Text style={styles.fieldLabel}>{label}</Text>
 
         {disabled && (
           <View style={styles.readOnlyLabel}>
-            <Icon.LockSimpleIcon size={11} color={colors.gray1} weight="bold" />
-
-            <Typos style={styles.readOnlyText}>Read only</Typos>
+            <Icon.LockSimpleIcon size={11} color={mocha.textMuted} weight="bold" />
+            <Text style={styles.readOnlyText}>Read only</Text>
           </View>
         )}
       </View>
@@ -433,15 +429,14 @@ const ProfileField = ({
           disabled && styles.inputBoxDisabled,
         ]}
       >
-        <View style={[styles.inputIcon, disabled && styles.inputIconDisabled]}>
-          {icon}
-        </View>
+        <View style={styles.inputIcon}>{icon}</View>
 
         <TextInput
           value={value}
           onChangeText={onChangeText}
           placeholder={placeholder}
-          placeholderTextColor={colors.placeholder}
+          placeholderTextColor={mocha.textFaint}
+          selectionColor={mocha.accent}
           editable={!disabled}
           keyboardType={keyboardType}
           autoCapitalize={autoCapitalize}
@@ -466,10 +461,15 @@ const ProfileModel = () => {
   const router = useRouter();
 
   const insets = useSafeAreaInsets();
+  const clearance = useBottomClearance();
 
   const { height: screenHeight, width: screenWidth } = useWindowDimensions();
 
   const [loading, setIsLoading] = useState(false);
+  // "Remove photo" pressed: on save the server clears the custom photo
+  // and the assigned default picture shows again (never a new pick)
+  const [removePhoto, setRemovePhoto] = useState(false);
+  const [keyboardOpen, setKeyboardOpen] = useState(false);
 
   const [userData, setUserData] = useState<UserDataProps>({
     name: "",
@@ -477,29 +477,30 @@ const ProfileModel = () => {
     avatar: user?.avatar || null,
   });
 
-  /* ============================================================
-     DEVICE ADAPTIVE VALUES
-  ============================================================ */
+  /* DEVICE ADAPTIVE VALUES */
 
   const isSmallDevice = screenHeight < 700;
+  const horizontalPadding = screenWidth < 360 ? 20 : 25;
+  const avatarSize = isSmallDevice ? 112 : 128;
+  const avatarWrapperSize = isSmallDevice ? 136 : 156;
 
-  const isLargeDevice = screenHeight >= 820;
+  // While typing, the tab bar is hidden and the action row sits on the inset.
+  useEffect(() => {
+    const show = Keyboard.addListener(
+      Platform.OS === "ios" ? "keyboardWillShow" : "keyboardDidShow",
+      () => setKeyboardOpen(true),
+    );
+    const hide = Keyboard.addListener(
+      Platform.OS === "ios" ? "keyboardWillHide" : "keyboardDidHide",
+      () => setKeyboardOpen(false),
+    );
+    return () => {
+      show.remove();
+      hide.remove();
+    };
+  }, []);
 
-  const horizontalPadding = screenWidth < 360 ? spacingX._20 : spacingX._25;
-
-  const heroHeight = isSmallDevice
-    ? VerticalScale(235)
-    : isLargeDevice
-      ? VerticalScale(285)
-      : VerticalScale(260);
-
-  const avatarSize = isSmallDevice ? 125 : 145;
-
-  const avatarWrapperSize = isSmallDevice ? 148 : 170;
-
-  /* ============================================================
-     LOAD USER
-  ============================================================ */
+  /* LOAD USER */
 
   useEffect(() => {
     setUserData({
@@ -509,26 +510,20 @@ const ProfileModel = () => {
     });
   }, [user]);
 
-  /* ============================================================
-     UPDATE RESPONSE
-  ============================================================ */
+  /* UPDATE RESPONSE */
 
   const ProcessOfProfileUpdating = (res: any) => {
-    console.log("Profile response:", res);
-
     setIsLoading(false);
 
     if (res.success) {
       updateToken(res.data.token);
       router.back();
     } else {
-      Alert.alert("Profile", res.msg || "Unable to update profile.");
+      themedAlert("Profile", res.msg || "Unable to update profile.");
     }
   };
 
-  /* ============================================================
-     SOCKET
-  ============================================================ */
+  /* SOCKET */
 
   useEffect(() => {
     UpdatedProfile(ProcessOfProfileUpdating);
@@ -538,16 +533,14 @@ const ProfileModel = () => {
     };
   }, []);
 
-  /* ============================================================
-     PICK IMAGE
-  ============================================================ */
+  /* PICK IMAGE */
 
   const PickImage = async () => {
     const permissionResult =
       await ImagePicker.requestMediaLibraryPermissionsAsync();
 
     if (!permissionResult.granted) {
-      Alert.alert(
+      themedAlert(
         "Permission Required",
         "Permission to access your gallery is required.",
       );
@@ -562,6 +555,7 @@ const ProfileModel = () => {
     });
 
     if (!result.canceled) {
+      setRemovePhoto(false);
       setUserData((previous) => ({
         ...previous,
         avatar: result.assets[0],
@@ -569,15 +563,13 @@ const ProfileModel = () => {
     }
   };
 
-  /* ============================================================
-     UPDATE PROFILE
-  ============================================================ */
+  /* UPDATE PROFILE */
 
   const OnSubmit = async () => {
     const { name, avatar } = userData;
 
     if (!name.trim()) {
-      Alert.alert("Profile", "Please enter your name first.");
+      themedAlert("Profile", "Please enter your name first.");
 
       return;
     }
@@ -590,13 +582,18 @@ const ProfileModel = () => {
         avatar,
       };
 
-      if (avatar && typeof avatar !== "string") {
+      if (removePhoto) {
+        delete data.avatar;
+        data.removeAvatar = true;
+      }
+
+      if (!removePhoto && avatar && typeof avatar !== "string") {
         const res = await ReadyToUploadFile(avatar, "profiles");
 
         if (!res.success) {
           setIsLoading(false);
 
-          Alert.alert(
+          themedAlert(
             "Upload Failed",
             res.msg || "Unable to upload your image.",
           );
@@ -607,24 +604,20 @@ const ProfileModel = () => {
         data.avatar = res.data;
       }
 
-      console.log("Sending profile:", data);
-
       UpdatedProfile(data);
     } catch (error: any) {
       console.log("Profile update error:", error);
 
       setIsLoading(false);
 
-      Alert.alert(
+      themedAlert(
         "Update Failed",
         error?.message || "Something went wrong while updating your profile.",
       );
     }
   };
 
-  /* ============================================================
-     LOGOUT
-  ============================================================ */
+  /* LOGOUT */
 
   const handleLogout = async () => {
     try {
@@ -636,7 +629,7 @@ const ProfileModel = () => {
   };
 
   const showLogoutConfirmation = () => {
-    Alert.alert(
+    themedAlert(
       "Logout",
       "Are you sure you want to logout?",
       [
@@ -656,147 +649,117 @@ const ProfileModel = () => {
     );
   };
 
-  /* ============================================================
-     AVATAR URI
-  ============================================================ */
+  /* AVATAR URI */
 
-  const avatarUri =
-    typeof userData.avatar === "string"
+  const avatarUri = removePhoto
+    ? null
+    : typeof userData.avatar === "string"
       ? userData.avatar
       : (userData.avatar?.uri ?? user?.avatar ?? null);
+  const hasCustomPhoto = !!customAvatarUri(avatarUri);
 
-  /* ============================================================
-     SCREEN
-  ============================================================ */
+  const confirmRemovePhoto = () => {
+    themedAlert(
+      "Remove Photo?",
+      "Your profile will show your default NexaChat picture again.",
+      [
+        { text: "Cancel", style: "cancel" },
+        {
+          text: "Remove",
+          style: "destructive",
+          onPress: () => {
+            setRemovePhoto(true);
+            setUserData((previous) => ({ ...previous, avatar: null }));
+          },
+        },
+      ],
+      { cancelable: true },
+    );
+  };
+
+  /* SCREEN */
 
   return (
-    <KeyboardAvoidingView
-      style={styles.root}
-      behavior={Platform.OS === "ios" ? "padding" : "height"}
-    >
-      <View style={styles.screen}>
+    <ScreenWrapper padBottom={false}>
+      <KeyboardAvoidingView
+        style={styles.root}
+        behavior={Platform.OS === "ios" ? "padding" : undefined}
+      >
         {/* ======================================================
-            HERO
+            HERO (shorter, mocha)
         ====================================================== */}
-
-        <LinearGradient
-          colors={[
-            gradientTheme.stop1,
-            gradientTheme.stop2,
-            gradientTheme.stop3,
-            gradientTheme.stop4,
-            gradientTheme.stop5,
-          ]}
-          locations={[0, 0.24, 0.48, 0.74, 1]}
-          start={{
-            x: 0.05,
-            y: 0,
-          }}
-          end={{
-            x: 0.95,
-            y: 1,
-          }}
+        <View
           style={[
             styles.hero,
-            {
-              height: heroHeight,
-              paddingHorizontal: horizontalPadding,
-              paddingTop: insets.top + (Platform.OS === "ios" ? 12 : 12),
-            },
+            { height: VerticalScale(175), paddingHorizontal: horizontalPadding },
           ]}
         >
-          {/* DECORATIVE CIRCLES */}
-
           <View style={[styles.heroCircle, styles.circleOne]} />
-
           <View style={[styles.heroCircle, styles.circleTwo]} />
-
           <View style={[styles.heroCircleSmall, styles.circleThree]} />
-
-          {/* TOP NAVIGATION */}
 
           <View style={styles.topBar}>
             <View style={styles.backArea}>
-              <BackButton iconsize={23} color={colors.light1} />
+              <BackButton iconsize={23} color="#FFFFFF" />
             </View>
 
             <View style={styles.pageTitleBox}>
-              <Typos style={styles.pageTitle}>Edit Profile</Typos>
-
-              <Typos style={styles.pageSubtitle}>Account settings</Typos>
+              <Text style={styles.pageTitle}>Edit Profile</Text>
+              <Text style={styles.pageSubtitle}>Account settings</Text>
             </View>
 
-            <TouchableOpacity
-              activeOpacity={0.7}
-              onPress={() => router.back()}
-              style={styles.closeButton}
-            >
-              <Icon.XIcon size={21} color={colors.light1} weight="bold" />
-            </TouchableOpacity>
+            <Pressable hitSlop={10} onPress={() => router.back()} style={styles.closeButton}>
+              <Icon.XIcon size={21} color="#FFFFFF" weight="bold" />
+            </Pressable>
           </View>
-
-          {/* HERO CONTENT */}
 
           <View style={styles.heroContent}>
-           
-
-            <Typos style={styles.heroTitle}>Make it yours.</Typos>
-
+            <Text style={styles.heroTitle}>Make it yours.</Text>
           </View>
-        </LinearGradient>
+        </View>
 
         {/* ======================================================
-            MAIN WHITE AREA
+            DARK SHEET
         ====================================================== */}
-
-        <View style={styles.mainArea}>
+        <LinearGradient colors={mocha.sheet} style={styles.mainArea}>
           <ScrollView
             showsVerticalScrollIndicator={false}
             keyboardShouldPersistTaps="handled"
             contentContainerStyle={[
               styles.scrollContent,
-              {
-                paddingHorizontal: horizontalPadding,
-                paddingBottom: VerticalScale(35),
-              },
+              { paddingHorizontal: horizontalPadding, paddingBottom: VerticalScale(20) },
             ]}
           >
-            {/* ==================================================
-                PROFILE HEADER
-            ================================================== */}
-
-            <View
-              style={[
-                styles.profileHeader,
-                {
-                  marginTop: isSmallDevice
-                    ? VerticalScale(2)
-                    : VerticalScale(8),
-                },
-              ]}
-            >
-              {/* AVATAR */}
-
+            {/* PROFILE HEADER */}
+            <View style={styles.profileHeader}>
               <View
-                style={[
-                  styles.avatarWrapper,
-                  {
-                    width: VerticalScale(avatarWrapperSize),
-                    height: VerticalScale(avatarWrapperSize),
-                  },
-                ]}
+                style={{
+                  width: VerticalScale(avatarWrapperSize + 28),
+                  height: VerticalScale(avatarWrapperSize + 28),
+                  alignItems: "center",
+                  justifyContent: "center",
+                }}
               >
+                {/* glass rings around the avatar */}
                 <View
                   style={[
-                    styles.avatarHalo,
+                    styles.glassRing,
                     {
-                      width: VerticalScale(avatarWrapperSize),
-                      height: VerticalScale(avatarWrapperSize),
-                      borderRadius: VerticalScale(avatarWrapperSize / 2),
+                      width: VerticalScale(avatarWrapperSize + 28),
+                      height: VerticalScale(avatarWrapperSize + 28),
                     },
                   ]}
                 />
-
+                <View
+                  style={[
+                    styles.glassRing,
+                    styles.glassRingInner,
+                    {
+                      width: VerticalScale(avatarWrapperSize + 8),
+                      height: VerticalScale(avatarWrapperSize + 8),
+                    },
+                  ]}
+                />
                 <View
                   style={[
                     styles.avatarFrame,
@@ -807,89 +770,59 @@ const ProfileModel = () => {
                     },
                   ]}
                 >
-                  <Avatar uri={avatarUri} size={avatarSize} />
+                  <Avatar
+                    testID="edit-profile-avatar"
+                    uri={avatarUri}
+                    defaultAvatarId={user?.defaultAvatarId}
+                    size={avatarSize}
+                  />
                 </View>
 
                 {/* EDIT BUTTON */}
-
-                <TouchableOpacity
-                  activeOpacity={0.8}
+                <Pressable
                   onPress={PickImage}
-                  style={[
+                  style={({ pressed }) => [
                     styles.avatarEdit,
-                    {
-                      right: isSmallDevice ? 0 : 1,
-                      bottom: isSmallDevice ? 2 : 4,
-                    },
+                    { right: VerticalScale(10), bottom: VerticalScale(14) },
+                    pressed && { opacity: 0.8 },
                   ]}
                 >
-                  <LinearGradient
-                    colors={[gradientTheme.ctaMid2, gradientTheme.ctaEnd]}
-                    start={{
-                      x: 0,
-                      y: 0,
-                    }}
-                    end={{
-                      x: 1,
-                      y: 1,
-                    }}
-                    style={styles.avatarEditGradient}
-                  >
-                    <Icon.PencilSimpleIcon
-                      size={isSmallDevice ? 18 : 21}
-                      color={colors.light1}
-                      weight="bold"
-                    />
-                  </LinearGradient>
-                </TouchableOpacity>
+                  <Icon.PencilSimpleIcon
+                    size={isSmallDevice ? 18 : 21}
+                    color={mocha.onCaramel}
+                    weight="bold"
+                  />
+                </Pressable>
               </View>
-         {/* ==================================================
-           Customized UserName 
-            ================================================== */}
-          <View style={styles.profileNameRow}>
 
-  <LinearGradient
-    colors={[
-      gradientTheme.ctaMid1,
-      gradientTheme.ctaMid2,
-      gradientTheme.ctaEnd,
-    ]}
-    start={{ x: 0, y: 0 }}
-    end={{ x: 1, y: 0 }}
-    style={styles.nameGradient}
-  >
-    <Typos style={styles.uniqueUserName}>
-      {userData.name || "Your Name"}
-    </Typos>
-  </LinearGradient>
-</View>
+              {/* USER NAME on a caramel plate */}
+              <LinearGradient
+                colors={[mocha.caramel[0], mocha.caramel[1]]}
+                start={{ x: 0, y: 0 }}
+                end={{ x: 1, y: 0 }}
+                style={styles.nameGradient}
+              >
+                <Text style={styles.uniqueUserName}>{userData.name || "Your Name"}</Text>
+              </LinearGradient>
 
-              <TouchableOpacity activeOpacity={0.7} onPress={PickImage}>
-                <Typos style={styles.changePhoto}>Change profile photo</Typos>
-              </TouchableOpacity>
+              <Pressable hitSlop={8} onPress={PickImage}>
+                <Text style={styles.changePhoto}>Change profile photo</Text>
+              </Pressable>
+              {hasCustomPhoto && (
+                <Pressable hitSlop={8} onPress={confirmRemovePhoto} testID="remove-photo">
+                  <Text style={[styles.changePhoto, styles.removePhoto]}>Remove photo</Text>
+                </Pressable>
+              )}
             </View>
 
-            {/* ==================================================
-                DETAILS
-            ================================================== */}
-
+            {/* DETAILS */}
             <View style={styles.detailsSection}>
-              {/* SECTION HEADER */}
-
               <View style={styles.sectionHeader}>
                 <View style={styles.sectionIndicator} />
-
-                <View style={styles.sectionHeaderText}>
-                  <Typos style={styles.sectionTitle}>
-                    Personal Information
-                  </Typos>
-
-                  
-                </View>
+                <Text style={styles.sectionTitle}>Personal Information</Text>
               </View>
 
               {/* EMAIL */}
-
               <ProfileField
                 label="Email Address"
                 value={userData.email}
@@ -897,20 +830,15 @@ const ProfileModel = () => {
                 disabled={true}
                 keyboardType="email-address"
                 autoCapitalize="none"
-                icon={<Icon.At size={16} color={colors.gray2} />}
+                icon={<Icon.At size={16} color={mocha.accent} />}
                 rightElement={
                   <View style={styles.lockContainer}>
-                    <Icon.LockSimpleIcon
-                      size={14}
-                      color={colors.gray1}
-                      weight="bold"
-                    />
+                    <Icon.LockSimpleIcon size={14} color={mocha.textMuted} weight="bold" />
                   </View>
                 }
               />
 
               {/* NAME */}
-
               <ProfileField
                 label="Full Name"
                 value={userData.name}
@@ -922,78 +850,61 @@ const ProfileModel = () => {
                     name: value,
                   }));
                 }}
-                icon={<Icon.UserIcon size={16} color={colors.gray2} />}
+                icon={<Icon.UserIcon size={16} color={mocha.accent} />}
               />
 
               {/* INFO */}
-
               <View style={styles.infoBox}>
                 <View style={styles.infoIcon}>
-                  <Icon.InfoIcon size={17} color={colors.gray2} weight="bold" />
+                  <Icon.InfoIcon size={17} color={mocha.accentLight} weight="bold" />
                 </View>
-                <Typos style={styles.infoText}>
-               Your email is linked to your account and can’t be changed here.
-                </Typos>
+                <Text style={styles.infoText}>
+                  Your email is linked to your account and can’t be changed here.
+                </Text>
               </View>
             </View>
           </ScrollView>
 
           {/* ====================================================
-              BOTTOM ACTION BAR
+              ACTION ROW: logout + Save Changes.
+              Bottom padding = tab bar height + live inset, so it always clears
+              the floating bar; with the keyboard open the bar is hidden and
+              the row sits on the inset instead.
           ==================================================== */}
-
           <View
             style={[
               styles.bottomBar,
               {
                 paddingHorizontal: horizontalPadding,
-
-                paddingBottom: Math.max(
-                  insets.bottom,
-                  Platform.OS === "ios" ? VerticalScale(12) : VerticalScale(10),
-                ),
+                paddingBottom: keyboardOpen ? Math.max(insets.bottom, 10) : clearance,
               },
             ]}
           >
-            {/* LOGOUT */}
-
-            <TouchableOpacity
-              activeOpacity={0.78}
+            <Pressable
               onPress={showLogoutConfirmation}
-              style={styles.logoutButton}
+              accessibilityLabel="Logout"
+              style={({ pressed }) => [styles.logoutButton, pressed && { opacity: 0.75 }]}
             >
-              <Icon.SignOutIcon size={23} color={colors.neutral700} weight="bold" />
-            </TouchableOpacity>
+              <Icon.SignOutIcon size={23} color={mocha.accent} weight="bold" />
+            </Pressable>
 
-            {/* UPDATE */}
-
-            <Button
+            <CaramelButton
+              title="Save Changes"
               onPress={OnSubmit}
               loading={loading}
-              gradientColors={[
-                gradientTheme.subtext,
-                gradientTheme.ctaMid1,
-                gradientTheme.ctaMid2,
-                gradientTheme.ctaEnd,
-              ]}
-              style={styles.updateButton}
-            >
-              <View style={styles.updateButtonContent}>
-                <Typos style={styles.updateText}>Save Changes</Typos>
-
+              style={{ flex: 1 }}
+              right={
                 <View style={styles.arrowCircle}>
-                  <Icon.ArrowRightIcon
-                    size={17}
-                    color={colors.gray2}
-                    weight="bold"
-                  />
+                  <Icon.ArrowRightIcon size={17} color={mocha.onCaramel} weight="bold" />
                 </View>
-              </View>
-            </Button>
+              }
+            />
           </View>
-        </View>
-      </View>
-    </KeyboardAvoidingView>
+        </LinearGradient>
+      </KeyboardAvoidingView>
+
+      {!keyboardOpen && <FloatingTabBar active="profile" nested />}
+    </ScreenWrapper>
   );
 };
 
@@ -1004,709 +915,208 @@ export default ProfileModel;
 ============================================================== */
 
 const styles = StyleSheet.create({
-  /* ============================================================
-     ROOT
-  ============================================================ */
+  root: { flex: 1 },
 
-  root: {
-    flex: 1,
-  },
-
-  screen: {
-    flex: 1,
-    backgroundColor: colors.ivoryWhite,
-  },
-
-  /* ============================================================
-     HERO
-  ============================================================ */
-
+  /* HERO */
   hero: {
     paddingBottom: VerticalScale(24),
-
     justifyContent: "space-between",
-
     overflow: "hidden",
   },
-
-  heroCircle: {
-    position: "absolute",
-
-    width: 230,
-    height: 230,
-
-    borderRadius: 999,
-  },
-
-  circleOne: {
-    top: -105,
-    right: -80,
-
-    backgroundColor: "rgba(255,255,255,0.10)",
-  },
-
-  circleTwo: {
-    bottom: -125,
-    left: -95,
-
-    backgroundColor: "rgba(255,209,102,0.09)",
-  },
-
-  heroCircleSmall: {
-    position: "absolute",
-
-    width: 100,
-    height: 100,
-
-    borderRadius: 999,
-  },
-
-  circleThree: {
-    top: "40%",
-    right: "14%",
-
-    backgroundColor: "rgba(185,131,255,0.10)",
-  },
-
-  /* ============================================================
-     TOP BAR
-  ============================================================ */
+  heroCircle: { position: "absolute", width: 230, height: 230, borderRadius: 999 },
+  circleOne: { top: -105, right: -80, backgroundColor: mocha.circle },
+  circleTwo: { bottom: -125, left: -95, backgroundColor: "rgba(138,79,48,0.55)" },
+  heroCircleSmall: { position: "absolute", width: 100, height: 100, borderRadius: 999 },
+  circleThree: { top: "40%", right: "14%", backgroundColor: "rgba(213,142,80,0.14)" },
 
   topBar: {
     width: "100%",
-
     flexDirection: "row",
-
     alignItems: "center",
-
     justifyContent: "space-between",
+    paddingTop: VerticalScale(8),
   },
+  backArea: { width: 42, height: 42, alignItems: "flex-start", justifyContent: "center" },
+  pageTitleBox: { flex: 1, alignItems: "center", justifyContent: "center" },
+  pageTitle: { fontSize: 17, fontFamily: fonts.extrabold, color: "#FFFFFF" },
+  pageSubtitle: { marginTop: 1, fontSize: 10, fontFamily: fonts.medium, color: mocha.textMuted },
+  closeButton: { width: 42, height: 42, alignItems: "flex-end", justifyContent: "center" },
 
-  backArea: {
-    width: 42,
-    height: 42,
+  heroContent: { paddingBottom: VerticalScale(18) },
+  heroTitle: { fontSize: 30, fontFamily: fonts.extrabold, color: "#FFFFFF" },
 
-    alignItems: "flex-start",
-
-    justifyContent: "center",
-  },
-
-  pageTitleBox: {
-    flex: 1,
-
-    alignItems: "center",
-
-    justifyContent: "center",
-  },
-
-  pageTitle: {
-    fontSize: 17,
-
-    fontWeight: "800",
-
-    color: colors.light1,
-  },
-
-  pageSubtitle: {
-    marginTop: 1,
-
-    fontSize: 10,
-
-    color: "rgba(255,255,255,0.65)",
-  },
-
-  closeButton: {
-    width: 42,
-    height: 42,
-
-    alignItems: "flex-end",
-
-    justifyContent: "center",
-  },
-
-  /* ============================================================
-     HERO CONTENT
-  ============================================================ */
-
-  heroContent: {
-    paddingBottom: spacingY._30,
-  },
-
-  heroBadge: {
-    width: 38,
-    height: 38,
-
-    marginBottom: spacingY._10,
-
-    alignItems: "center",
-
-    justifyContent: "center",
-
-    backgroundColor: "rgba(255,255,255,0.13)",
-
-    borderWidth: 1,
-
-    borderColor: "rgba(255,255,255,0.15)",
-
-    borderTopLeftRadius: 11,
-    borderBottomRightRadius: 11,
-
-    borderTopRightRadius: 4,
-    borderBottomLeftRadius: 4,
-  },
-
-  heroTitle: {
-    fontSize: 30,
-
-    fontWeight: "800",
-
-    color: colors.light1,
-  },
-  /* ============================================================
-     MAIN AREA
-  ============================================================ */
-
+  /* SHEET */
   mainArea: {
     flex: 1,
-
     marginTop: -28,
-
-    backgroundColor: colors.ivoryWhite,
-
-    borderTopLeftRadius: radius._40,
-
-    borderTopRightRadius: radius._40,
-
+    borderTopLeftRadius: 40,
+    borderTopRightRadius: 40,
     borderCurve: "continuous",
-
     overflow: "hidden",
-
-    shadowColor: colors.black,
-
-    shadowOffset: {
-      width: 0,
-      height: -5,
-    },
-
-    shadowOpacity: 0.12,
-
-    shadowRadius: 14,
-
-    elevation: 8,
   },
+  scrollContent: { paddingTop: VerticalScale(20) },
 
-  scrollContent: {
-    paddingTop: VerticalScale(28),
-  },
-
-  /* ============================================================
-     PROFILE HEADER
-  ============================================================ */
-
-  profileHeader: {
-    alignItems: "center",
-
-    marginBottom: VerticalScale(25),
-  },
-
-  avatarWrapper: {
-    position: "relative",
-
-    alignItems: "center",
-
-    justifyContent: "center",
-
-    marginBottom: spacingY._10,
-  },
-
-  avatarHalo: {
+  /* PROFILE HEADER */
+  profileHeader: { alignItems: "center", marginBottom: VerticalScale(22) },
+  glassRing: {
     position: "absolute",
-
-    backgroundColor: colors.lavender,
-
-    opacity: 0.75,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: mocha.glassBorder,
+    backgroundColor: "rgba(255,255,255,0.05)",
   },
-
+  glassRingInner: { borderColor: mocha.glassBorderCaramel, backgroundColor: "rgba(213,142,80,0.08)" },
   avatarFrame: {
     alignItems: "center",
-
     justifyContent: "center",
-
-backgroundColor: "#F1F0F2",
-
+    backgroundColor: "#1A0D08",
     borderWidth: 2,
-
-    borderColor: "rgba(108,110,133,0.20)",
-
-    shadowColor: colors.black,
-
-    shadowOffset: {
-      width: 0,
-      height: 4,
-    },
-
-    shadowOpacity: 0.15,
-
-    shadowRadius: 10,
-
-    elevation: 5,
-
+    borderColor: mocha.accentLight,
     overflow: "hidden",
   },
-
   avatarEdit: {
     position: "absolute",
-
-    width: VerticalScale(47),
-
-    height: VerticalScale(47),
-
-    borderTopLeftRadius: 15,
-
-    borderBottomRightRadius: 15,
-
-    borderTopRightRadius: 6,
-
-    borderBottomLeftRadius: 6,
-
-    overflow: "hidden",
-
-    borderWidth: 1,
-
-    borderColor: "rgba(255,255,255,0.55)",
-
-    shadowColor: colors.black,
-
-    shadowOffset: {
-      width: 0,
-      height: 3,
-    },
-
-    shadowOpacity: 0.22,
-
-    shadowRadius: 6,
-
-    elevation: 6,
-  },
-
-  avatarEditGradient: {
-    flex: 1,
-
+    width: VerticalScale(44),
+    height: VerticalScale(44),
+    borderRadius: VerticalScale(22),
     alignItems: "center",
-
     justifyContent: "center",
+    backgroundColor: mocha.accent,
+    borderWidth: 2,
+    borderColor: "#160B08",
   },
-
-  profileName: {
-    fontSize: 22,
-
-    fontWeight: "800",
-
-    color: colors.black,
-
-    marginTop: spacingY._5,
+  profileNameRow: { marginTop: 4 },
+  nameGradient: {
+    marginTop: VerticalScale(4),
+    paddingHorizontal: 14,
+    paddingVertical: 4,
+    borderRadius: 6,
+    overflow: "hidden",
   },
-
-  profileEmail: {
-    fontSize: 12,
-
-    color: colors.gray1,
-
-    marginTop: 2,
-  },
-
+  uniqueUserName: { fontSize: 18, fontFamily: fonts.extrabold, color: mocha.onCaramel },
   changePhoto: {
-    marginTop: spacingY._7,
-
+    marginTop: VerticalScale(8),
     fontSize: 12,
-
-    fontWeight: "700",
-
-    color: colors.gray2,
-
+    fontFamily: fonts.bold,
+    color: mocha.accentLight,
     textDecorationLine: "underline",
   },
-
-  /* ============================================================
-     DETAILS
-  ============================================================ */
-
-  detailsSection: {
-    gap: spacingY._15,
+  removePhoto: {
+    marginTop: VerticalScale(6),
+    color: mocha.textMuted,
   },
 
-  sectionHeader: {
-    flexDirection: "row",
+  /* DETAILS */
+  detailsSection: { gap: VerticalScale(15) },
+  sectionHeader: { flexDirection: "row", alignItems: "center", gap: 10, marginBottom: 4 },
+  sectionIndicator: { width: 4, height: 28, borderRadius: 3, backgroundColor: mocha.accent },
+  sectionTitle: { fontSize: 17, fontFamily: fonts.extrabold, color: "#FFFFFF" },
 
-    alignItems: "center",
-
-    gap: spacingX._10,
-
-    marginBottom: spacingY._5,
-  },
-
-  sectionHeaderText: {
-    flex: 1,
-  },
-
-  sectionIndicator: {
-    width: 4,
-
-    height: 42,
-
-    backgroundColor: gradientTheme.ctaMid2,
-
-    borderTopLeftRadius: 7,
-
-    borderBottomRightRadius: 7,
-
-    borderTopRightRadius: 2,
-
-    borderBottomLeftRadius: 2,
-  },
-
-  sectionTitle: {
-    fontSize: 17,
-
-    fontWeight: "800",
-
-    color: colors.black,
-  },
-
-  sectionDescription: {
-    fontSize: 11,
-
-    color: colors.gray1,
-
-    marginTop: 2,
-  },
-
-  /* ============================================================
-     FIELD
-  ============================================================ */
-
-  fieldBlock: {
-    width: "100%",
-  },
-
+  /* FIELD */
+  fieldBlock: { width: "100%" },
   fieldLabelRow: {
     flexDirection: "row",
-
     alignItems: "center",
-
     justifyContent: "space-between",
-
     paddingHorizontal: 5,
-
     marginBottom: 6,
   },
-
   fieldLabel: {
     fontSize: 11,
-
-    fontWeight: "700",
-
+    fontFamily: fonts.bold,
     letterSpacing: 0.7,
-
     textTransform: "uppercase",
-
-    color: colors.gray1,
+    color: mocha.textMuted,
   },
-
-  readOnlyLabel: {
-    flexDirection: "row",
-
-    alignItems: "center",
-
-    gap: 4,
-  },
-
-  readOnlyText: {
-    fontSize: 9,
-
-    color: colors.gray1,
-
-    fontWeight: "600",
-  },
-
+  readOnlyLabel: { flexDirection: "row", alignItems: "center", gap: 4 },
+  readOnlyText: { fontSize: 9, fontFamily: fonts.semibold, color: mocha.textMuted },
   inputBox: {
     minHeight: VerticalScale(52),
-
     width: "100%",
-
     flexDirection: "row",
-
     alignItems: "center",
-
-    gap: spacingX._10,
-
-    paddingHorizontal: spacingX._12,
-
-    backgroundColor: colors.light1,
-
+    gap: 10,
+    paddingHorizontal: 12,
+    backgroundColor: "rgba(255,255,255,0.06)",
     borderWidth: 1,
-
-    borderColor: colors.border,
-
-    borderTopLeftRadius: 16,
-
-    borderBottomRightRadius: 16,
-
-    borderTopRightRadius: 7,
-
-    borderBottomLeftRadius: 7,
+    borderColor: mocha.glassBorder,
+    borderRadius: 14,
   },
-
-  inputBoxFocused: {
-    backgroundColor: colors.ivoryWhite,
-
-    borderColor: colors.gray1,
-  },
-
-  inputBoxDisabled: {
-    backgroundColor: colors.light2,
-
-    borderColor: colors.light3,
-  },
-
+  inputBoxFocused: { borderColor: mocha.accent },
+  inputBoxDisabled: { backgroundColor: "rgba(255,255,255,0.03)" },
   inputIcon: {
     width: 30,
     height: 30,
-
     alignItems: "center",
-
     justifyContent: "center",
-
-    backgroundColor: colors.light3,
-
-    borderTopLeftRadius: 8,
-
-    borderBottomRightRadius: 8,
-
-    borderTopRightRadius: 3,
-
-    borderBottomLeftRadius: 3,
+    backgroundColor: "rgba(213,142,80,0.18)",
+    borderRadius: 9,
   },
-
-  inputIconDisabled: {
-    backgroundColor: colors.white1,
-  },
-
   textInput: {
     flex: 1,
-
     height: "100%",
-
     paddingVertical: 0,
-
     fontSize: 15,
-
-    color: colors.black,
+    fontFamily: fonts.medium,
+    color: "#FFFFFF",
   },
-
-  disabledText: {
-    color: colors.gray1,
-  },
-
+  disabledText: { color: mocha.textMuted },
   lockContainer: {
     width: 28,
     height: 28,
-
     alignItems: "center",
-
     justifyContent: "center",
-
-    backgroundColor: colors.white1,
-
-    borderTopRightRadius: 7,
-
-    borderBottomLeftRadius: 7,
+    backgroundColor: "rgba(255,255,255,0.08)",
+    borderRadius: 8,
   },
 
-  /* ============================================================
-     INFO
-  ============================================================ */
-
+  /* INFO */
   infoBox: {
     flexDirection: "row",
-
     alignItems: "center",
-
-    gap: spacingX._10,
-
-    paddingHorizontal: spacingX._12,
-
-    paddingVertical: spacingY._10,
-
-    backgroundColor: colors.lavender,
-
+    gap: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    backgroundColor: "rgba(213,142,80,0.10)",
     borderWidth: 1,
-
-    borderColor: "rgba(108,110,133,0.16)",
-
-    borderTopLeftRadius: 13,
-
-    borderBottomRightRadius: 13,
-
-    borderTopRightRadius: 5,
-
-    borderBottomLeftRadius: 5,
+    borderColor: mocha.glassBorderCaramel,
+    borderRadius: 14,
   },
-
   infoIcon: {
     width: 31,
     height: 31,
-
     alignItems: "center",
-
     justifyContent: "center",
-
-    backgroundColor: "rgba(255,255,255,0.60)",
-
-    borderTopLeftRadius: 8,
-
-    borderBottomRightRadius: 8,
+    backgroundColor: "rgba(255,255,255,0.08)",
+    borderRadius: 9,
   },
+  infoText: { flex: 1, fontSize: 11, lineHeight: 16, fontFamily: fonts.regular, color: mocha.textMuted },
 
-  infoText: {
-    flex: 1,
-
-    fontSize: 11,
-
-    lineHeight: 16,
-
-    color: colors.gray2,
-  },
-
-  /* ============================================================
-     BOTTOM BAR
-  ============================================================ */
-
+  /* ACTION ROW */
   bottomBar: {
     flexDirection: "row",
-
     alignItems: "center",
-
-    gap: spacingX._12,
-
-    paddingTop: spacingY._12,
-
-    backgroundColor: colors.ivoryWhite,
-
-    borderTopWidth: 1,
-
-    borderTopColor: colors.neutral200,
+    gap: 12,
+    paddingTop: VerticalScale(12),
+    borderTopWidth: StyleSheet.hairlineWidth,
+    borderTopColor: "rgba(255,255,255,0.12)",
   },
-
-  /* ============================================================
-     LOGOUT
-  ============================================================ */
-
   logoutButton: {
     width: VerticalScale(54),
-
     height: VerticalScale(54),
-
     alignItems: "center",
-
     justifyContent: "center",
-
-    backgroundColor: "rgba(190,54,54,0.08)",
-
+    backgroundColor: "rgba(213,142,80,0.12)",
     borderWidth: 1,
-
-    borderColor: "rgba(190,54,54,0.20)",
-
-    borderTopLeftRadius: 17,
-
-    borderBottomRightRadius: 17,
-
-    borderTopRightRadius: 6,
-
-    borderBottomLeftRadius: 6,
+    borderColor: mocha.glassBorderCaramel,
+    borderRadius: 18,
   },
-
-  /* ============================================================
-     UPDATE
-  ============================================================ */
-
-  updateButton: {
-    flex: 1,
-
-    height: VerticalScale(54),
-
-    borderTopLeftRadius: 18,
-
-    borderBottomRightRadius: 18,
-
-    borderTopRightRadius: 6,
-
-    borderBottomLeftRadius: 6,
-
-    borderWidth: 0.7,
-
-    borderColor: colors.black,
-  },
-
-  updateButtonContent: {
-    flexDirection: "row",
-
-    alignItems: "center",
-
-    justifyContent: "center",
-
-    gap: spacingX._10,
-  },
-
-  updateText: {
-    fontSize: 16,
-
-    fontWeight: "800",
-
-    color: colors.light1,
-  },
-
   arrowCircle: {
     width: 28,
     height: 28,
-
-    alignItems: "center",
-
-    justifyContent: "center",
-
-    backgroundColor: "rgba(255,255,255,0.82)",
-
     borderRadius: 14,
+    alignItems: "center",
+    justifyContent: "center",
+    backgroundColor: "rgba(255,255,255,0.55)",
   },
-
-
-profileNameRow: {
-  flexDirection: "row",
-  alignItems: "center",
-  justifyContent: "center",
-  marginTop: spacingY._5,
-},
-
-profileGreeting: {
-  fontSize: 22,
-  fontWeight: "700",
-  color: colors.black,
-},
-
-nameGradient: {
-  borderTopLeftRadius: 8,
-  borderBottomRightRadius: 8,
-  borderTopRightRadius: 2,
-  borderBottomLeftRadius: 2,
-  paddingHorizontal: 8,
-  paddingVertical: 2,
-},
-
-uniqueUserName: {
-  fontSize: 20,
-  fontWeight: "900",
-  color: colors.light1,
-  letterSpacing: 0.3,
-},
-
 });

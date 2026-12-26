@@ -1,8 +1,8 @@
-import * as MediaLibrary from "expo-media-library";
-import { File, Paths } from "expo-file-system";
 import * as ImagePicker from "expo-image-picker";
-import { Alert } from "react-native";
+import { themedAlert } from "@/components/ThemedDialog";
 import { ResponseProps } from "@/types";
+import { downloadMediaToGallery } from "@/services/mediaDownloadService";
+import { showToast } from "@/components/ThemedDialog";
 
 /*
  * ============================================================
@@ -11,8 +11,7 @@ import { ResponseProps } from "@/types";
  *
  * The single owner of everything that touches the device:
  *   - pickChatImage() / pickChatVideo(): gallery pickers
- *   - saveToGallery(url): downloads a remote image/video and
- *     saves it into the device gallery
+ *   - saveToGallery(url): thin wrapper over mediaDownloadService
  * ============================================================
  */
 
@@ -25,7 +24,7 @@ const openGalleryPicker = async (
       await ImagePicker.requestMediaLibraryPermissionsAsync();
 
     if (!permission.granted) {
-      Alert.alert(
+      themedAlert(
         "Permission Required",
         "Permission to access your gallery is required."
       );
@@ -43,7 +42,7 @@ const openGalleryPicker = async (
   } catch (error) {
     console.log("Gallery picker error:", error);
 
-    Alert.alert("Error", "Unable to open your gallery.");
+    themedAlert("Error", "Unable to open your gallery.");
 
     return null;
   }
@@ -64,70 +63,44 @@ export const pickChatVideo = (): Promise<string | null> =>
     quality: 1,
   });
 
-/** Writes a remote media URL to a local cache file and returns its path. */
-const downloadToFile = async (
-  url: string,
-  extension: string
-): Promise<string | null> => {
+/** Opens the camera and returns the captured photo uri, or null. */
+export const takeChatPhoto = async (): Promise<string | null> => {
   try {
-    const file = new File(Paths.cache, `nexachat-${Date.now()}.${extension}`);
-
-    const saved = await File.downloadFileAsync(url, file);
-
-    return saved.uri;
+    const permission = await ImagePicker.requestCameraPermissionsAsync();
+    if (!permission.granted) {
+      themedAlert("Permission Required", "Permission to use the camera is required.");
+      return null;
+    }
+    const result = await ImagePicker.launchCameraAsync({
+      mediaTypes: ["images"],
+      quality: 0.9,
+    });
+    if (!result.canceled && result.assets.length > 0) {
+      return result.assets[0].uri;
+    }
+    return null;
   } catch (error) {
-    console.log("Download failed:", error);
-
+    console.log("Camera error:", error);
+    themedAlert("Error", "Unable to open the camera.");
     return null;
   }
 };
 
-const extensionFromUrl = (url: string): string => {
-  const match = url.split("?")[0].match(/\.([a-zA-Z0-9]{2,5})$/);
-
-  return match ? match[1].toLowerCase() : "";
-};
-
 /**
  * Downloads a remote image/video into the device gallery.
- * Returns the MediaLibrary asset when it succeeded.
+ * Kept for existing callers (long-press "Save to gallery"); the work is
+ * done by mediaDownloadService, the single download path (progress,
+ * permissions, albums, cleanup, themed feedback).
  */
 export const saveToGallery = async (
   url: string,
   mediaType: "image" | "video"
 ): Promise<ResponseProps> => {
-  try {
-    const permission = await MediaLibrary.requestPermissionsAsync();
-
-    if (!permission.granted) {
-      Alert.alert(
-        "Permission Required",
-        "Permission to save to your gallery is required."
-      );
-
-      return { success: false, msg: "Permission denied" };
-    }
-
-    const fallback = mediaType === "video" ? "mp4" : "jpg";
-    const extension = extensionFromUrl(url) || fallback;
-    const localUri = await downloadToFile(url, extension);
-
-    if (!localUri) {
-      Alert.alert("Error", "Could not download the file.");
-
-      return { success: false, msg: "Download failed" };
-    }
-
-    const asset = await MediaLibrary.createAssetAsync(localUri);
-
-    Alert.alert("Saved", "Saved to your gallery.");
-
-    return { success: true, data: asset };
-  } catch (error: any) {
-    console.log("Save to gallery failed:", error.message);
-
-    Alert.alert("Error", "Could not save to the gallery.");
-
-    return { success: false, msg: error.message };
-  }
+  const result = await downloadMediaToGallery(url, mediaType);
+  if (result.status === "saved") return { success: true };
+  if (result.status === "failed") showToast(result.reason);
+  return {
+    success: false,
+    msg: result.status === "failed" ? result.reason : "Permission denied",
+  };
 };

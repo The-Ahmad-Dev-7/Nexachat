@@ -1,21 +1,20 @@
 import React from "react";
-import {
-  StyleSheet,
-  TouchableOpacity,
-  View,
-  Text,
-} from "react-native";
-import { LinearGradient } from "expo-linear-gradient";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 import * as Icon from "phosphor-react-native";
-
-import { scale, VerticalScale } from "@/utils/styling";
-
+import { fonts, mocha } from "@/constants/theme";
+import { VerticalScale } from "@/utils/styling";
 import BackButton from "./BackButton";
 import Avatar from "./Avatar";
+import GlassSurface from "./GlassSurface";
 
+/** Floating glass chat header: back, ringed avatar, name + status, video and call. */
 interface GlassCardContainerProps {
   name: string;
+  /** members for a group, "Online" for a direct chat, or empty */
+  subtitle?: string;
   avatar?: string | null;
+  /** the other person's assigned default picture (direct chats) */
+  defaultAvatarId?: string | null;
   isGroup?: boolean;
   onVideoPress?: () => void;
   onCallPress?: () => void;
@@ -23,175 +22,87 @@ interface GlassCardContainerProps {
 
 const GlassCardContainer = ({
   name,
+  subtitle,
   avatar,
+  defaultAvatarId = null,
   isGroup = false,
   onVideoPress,
   onCallPress,
-}: GlassCardContainerProps) => {
-  return (
-    <View style={styles.outerContainer}>
-      <LinearGradient
-        colors={[
-          "rgba(255, 255, 255, 0.28)",
-          "rgba(255, 255, 255, 0.14)",
-          "rgba(255, 255, 255, 0.06)",
-        ]}
-        start={{ x: 0, y: 0 }}
-        end={{ x: 1, y: 1 }}
-        style={styles.glassCard}
-      >
-        <View style={styles.highlight} />
+}: GlassCardContainerProps) => (
+  <GlassSurface blur intensity={35} caramel style={styles.card}>
+    <View style={styles.tint} />
+    <BackButton iconsize={22} color="#FFFFFF" style={styles.back} />
 
-        {/* ================= LEFT SECTION ================= */}
-        <View style={styles.leftSection}>
-          <BackButton
-            iconsize={24}
-            color="rgba(255,255,255,0.95)"
-            style={styles.backButton}
-          />
-
-          <Avatar
-            size={44}
-            uri={avatar ?? null}
-            isGroup={isGroup}
-            style={styles.avatar}
-          />
-
-          <View style={styles.userInfo}>
-            <Text
-              numberOfLines={1}
-              adjustsFontSizeToFit
-              minimumFontScale={0.8}
-              style={styles.userName}
-            >
-              {name}
-            </Text>
-
-          </View>
-        </View>
-
-        {/* ================= ACTION BUTTONS ================= */}
-        <View style={styles.actions}>
-          <TouchableOpacity
-            activeOpacity={0.72}
-            onPress={onCallPress}
-            style={styles.actionButton}
-          >
-            <Icon.VideoCameraIcon
-              size={18}
-              color="rgba(255,255,255,0.92)"
-              weight="regular"
-            />
-          </TouchableOpacity>
-
-          <TouchableOpacity
-            activeOpacity={0.72}
-            onPress={onVideoPress}
-            style={styles.actionButton}
-          >
-            <Icon.PhoneIcon
-              size={20}
-              color="rgba(255,255,255,0.92)"
-              weight="regular"
-            />
-          </TouchableOpacity>
-        </View>
-      </LinearGradient>
+    <View style={styles.ring}>
+      <Avatar size={42} uri={avatar ?? null} defaultAvatarId={defaultAvatarId} isGroup={isGroup} />
     </View>
-  );
-};
+
+    <View style={styles.info}>
+      <Text numberOfLines={1} style={styles.name}>
+        {name}
+      </Text>
+      {!!subtitle && (
+        <Text numberOfLines={1} style={styles.subtitle}>
+          {subtitle}
+        </Text>
+      )}
+    </View>
+
+    <Pressable
+      onPress={onVideoPress}
+      accessibilityLabel="Video call"
+      style={({ pressed }) => [styles.action, pressed && { opacity: 0.7 }]}
+    >
+      <Icon.VideoCamera size={VerticalScale(19)} color={mocha.accentLight} />
+    </Pressable>
+    <Pressable
+      onPress={onCallPress}
+      accessibilityLabel="Call"
+      style={({ pressed }) => [styles.action, pressed && { opacity: 0.7 }]}
+    >
+      <Icon.Phone size={VerticalScale(19)} color={mocha.accentLight} />
+    </Pressable>
+  </GlassSurface>
+);
 
 export default GlassCardContainer;
 
 const styles = StyleSheet.create({
-  outerContainer: {
-    width: "100%",
-    paddingHorizontal: scale(10), // Reduced outer screen padding to give max room to header
-    paddingTop: VerticalScale(8),
-    paddingBottom: VerticalScale(12),
-  },
-
-  glassCard: {
-    width: "100%",
-    minHeight: VerticalScale(90),
+  card: {
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "space-between",
-    paddingHorizontal: scale(10), // Reduced horizontal padding inside glass card
+    gap: 10,
     paddingVertical: VerticalScale(10),
-    borderRadius: VerticalScale(30),
-    borderWidth: 1.2,
-    borderColor: "rgba(255, 255, 255, 0.25)",
-    overflow: "hidden",
+    paddingHorizontal: 14,
+    borderRadius: 32,
+    borderColor: "rgba(243,210,179,0.5)",
   },
-
-  highlight: {
+  tint: {
     position: "absolute",
     top: 0,
-    left: scale(20),
-    right: scale(20),
-    height: 1,
-    backgroundColor: "rgba(255, 255, 255, 0.45)",
+    left: 0,
+    right: 0,
+    bottom: 0,
+    backgroundColor: "rgba(80,48,38,0.45)",
   },
-
-  leftSection: {
-    flex: 1, // Takes up all remaining room
-    flexDirection: "row",
-    alignItems: "center",
+  back: { paddingRight: 2 },
+  ring: {
+    padding: 2,
+    borderRadius: 999,
+    borderWidth: 2,
+    borderColor: mocha.accentLight,
   },
-
-  backButton: {
-    width: VerticalScale(30),
-    height: VerticalScale(40),
-    justifyContent: "center",
-    alignItems: "center",
-    marginRight: scale(2),
-  },
-
-  avatar: {
-    width: VerticalScale(44),
-    height: VerticalScale(44),
-    borderRadius: VerticalScale(22),
-    borderWidth: 1.5,
-    borderColor: "rgba(255, 255, 255, 0.8)",
-    marginRight: scale(8),
-  },
-
-  userInfo: {
-    flex: 1, // Maximizes space allocated strictly for the text
-    justifyContent: "center",
-  },
-
-  userName: {
-    color: "#ffffffec",
-    fontWeight: "700",
-    fontSize: VerticalScale(20),
-    lineHeight: VerticalScale(22),
-  },
-
-  status: {
-    color: "rgba(255,255,255,0.65)",
-    fontWeight: "400",
-    marginTop: VerticalScale(1),
-    fontSize: VerticalScale(11.5),
-    lineHeight: VerticalScale(14),
-  },
-
-  actions: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: scale(6),
-    marginLeft: scale(6),
-  },
-
-  actionButton: {
-    width: VerticalScale(40), // Compact action button width to save horizontal room
+  info: { flex: 1, minWidth: 0 },
+  name: { color: "#FFFFFF", fontFamily: fonts.bold, fontSize: VerticalScale(16) },
+  subtitle: { color: mocha.textMuted, fontFamily: fonts.medium, fontSize: VerticalScale(12), marginTop: 1 },
+  action: {
+    width: VerticalScale(40),
     height: VerticalScale(40),
     borderRadius: VerticalScale(20),
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "rgba(0, 0, 0, 0.22)",
     borderWidth: 1,
-    borderColor: "rgba(255, 255, 255, 0.15)",
+    borderColor: mocha.glassBorderCaramel,
+    backgroundColor: "rgba(255,255,255,0.06)",
   },
 });

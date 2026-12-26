@@ -1,85 +1,76 @@
-import React, { useCallback, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import {
-  Platform,
+  Pressable,
   ScrollView,
-  StatusBar,
   StyleSheet,
   Switch,
-  TouchableOpacity,
+  Text,
   View,
 } from "react-native";
-import { LinearGradient } from "expo-linear-gradient";
 import { Stack, useRouter, useFocusEffect } from "expo-router";
-import AsyncStorage from "@react-native-async-storage/async-storage";
+import Constants from "expo-constants";
 import * as Icon from "phosphor-react-native";
 
-import Typos from "@/components/typos";
-import {
-  colors,
-  gradientTheme,
-  radius,
-  spacingX,
-  spacingY,
-} from "@/constants/theme";
+import ScreenWrapper from "@/components/ScreenWrapper";
+import FloatingTabBar from "@/components/FloatingTabBar";
+import { useBottomClearance } from "@/hooks/useBottomClearance";
+import { fonts, mocha } from "@/constants/theme";
 import { VerticalScale } from "@/utils/styling";
 import { API_URL } from "@/constants/config";
+import { verifyApiConnection } from "@/services/apiHealth";
+import {
+  AppSettingsState,
+  DEFAULT_SETTINGS,
+  loadSettings,
+  saveSettings,
+} from "@/services/settingsStore";
+import { haptic } from "@/utils/haptics";
+import {
+  fetchNotificationPrefs,
+  getPermissionState,
+  openSystemSettings,
+  registerDevice,
+  requestPermission,
+  updateNotificationPrefs,
+  type NotificationPrefs,
+  type PermissionState,
+} from "@/services/notificationService";
+import { showDialog } from "@/components/ThemedDialog";
 
 /*
  * ============================================================
  * AppSettings — the "App Settings" hub (modal screen)
  * ============================================================
- *
- * Opened from the App Settings card on the profile dashboard.
- *
- * Preferences persist to AsyncStorage under ONE namespaced key
- * ("nexachat.settings.v1") as a single JSON object owned by this
- * screen — no other module writes that key. Future settings
- * (language, theme picker, blocked users...) add a field to
- * AppSettingsState and a row below.
+ * Preferences live in services/settingsStore.ts under the
+ * "nexachat.settings.v1" key. What each row really does today:
+ *   - Haptic feedback: WORKS (utils/haptics.ts reads it).
+ *   - Notifications: stored on the backend (they decide what the
+ *     server sends) and gated by the real OS permission — a switch is
+ *     never shown on while the system blocks notifications.
+ *   - Auto-download media, Read receipts: not built yet, shown as
+ *     "Soon" (a switch that changes nothing would be misleading).
+ *   - Dark mode: hidden (the app is dark mocha only). Its saved value
+ *     is preserved too.
+ *   - Server: read-only, with a live Connected / Unreachable status.
  * ============================================================
  */
 
-const SETTINGS_KEY = "nexachat.settings.v1";
-
-export interface AppSettingsState {
-  notificationsEnabled: boolean;
-  messageSounds: boolean;
-  hapticFeedback: boolean;
-  autoDownloadImages: boolean;
-  readReceipts: boolean;
-  darkMode: boolean;
-}
-
-const DEFAULT_SETTINGS: AppSettingsState = {
-  notificationsEnabled: true,
-  messageSounds: true,
-  hapticFeedback: true,
-  autoDownloadImages: true,
-  readReceipts: true,
-  darkMode: false,
-};
-
-const loadSettings = async (): Promise<AppSettingsState> => {
-  try {
-    const raw = await AsyncStorage.getItem(SETTINGS_KEY);
-
-    return raw ? { ...DEFAULT_SETTINGS, ...JSON.parse(raw) } : DEFAULT_SETTINGS;
-  } catch {
-    return DEFAULT_SETTINGS;
-  }
-};
-
 /* ============================================================
-   SETTING ROW
+   ROWS
 ============================================================ */
 
-type SettingRowProps = {
+type RowProps = {
   icon: React.ReactNode;
   label: string;
-  description?: string;
+  description: string;
+  /** switch row */
   value?: boolean;
   onToggle?: (next: boolean) => void;
-  onPress?: () => void;
+  /** not built yet: shows a SOON pill and dims the row */
+  soon?: boolean;
+  /** anything on the right (e.g. the server status chip) */
+  right?: React.ReactNode;
+  divider?: boolean;
 };
 
 const SettingRow = ({
@@ -88,54 +79,54 @@ const SettingRow = ({
   description,
   value,
   onToggle,
-  onPress,
-}: SettingRowProps) => (
-  <TouchableOpacity
-    activeOpacity={onPress ? 0.7 : 1}
-    onPress={onPress}
-    disabled={!onPress}
-    style={styles.row}
-  >
-    <View style={styles.rowIcon}>{icon}</View>
+  soon,
+  right,
+  divider,
+}: RowProps) => (
+  <>
+    <View style={styles.row}>
+      <View style={[styles.rowIcon, soon && styles.rowIconSoon]}>{icon}</View>
 
-    <View style={styles.rowText}>
-      <Typos style={styles.rowLabel}>{label}</Typos>
+      <View style={styles.rowText}>
+        <Text style={[styles.rowLabel, soon && styles.rowLabelSoon]}>{label}</Text>
+        <Text style={[styles.rowDescription, soon && styles.rowDescriptionSoon]} numberOfLines={1}>
+          {description}
+        </Text>
+      </View>
 
-      {description && (
-        <Typos style={styles.rowDescription}>{description}</Typos>
+      {(onToggle || value !== undefined) && !soon && (
+        <Switch
+          value={value ?? false}
+          onValueChange={onToggle}
+          disabled={!onToggle}
+          accessibilityLabel={label}
+          trackColor={{ false: "rgba(255,255,255,0.18)", true: "#D58E50" }}
+          thumbColor="#FFFFFF"
+        />
       )}
+      {soon && (
+        <View style={styles.soonPill}>
+          <Text style={styles.soonText}>SOON</Text>
+        </View>
+      )}
+      {right}
     </View>
-
-    {onToggle && (
-      <Switch
-        value={value ?? false}
-        onValueChange={onToggle}
-        trackColor={{ false: colors.light3, true: gradientTheme.ctaMid2 }}
-        thumbColor="#FFFFFF"
-      />
-    )}
-  </TouchableOpacity>
+    {divider && <View style={styles.divider} />}
+  </>
 );
 
-/* ============================================================
-   SECTION
-============================================================ */
-
-const Section = ({
-  title,
-  children,
-}: {
-  title: string;
-  children: React.ReactNode;
-}) => (
+const Section = ({ title, children }: { title: string; children: React.ReactNode }) => (
   <View style={styles.section}>
     <View style={styles.sectionHeader}>
       <View style={styles.sectionIndicator} />
-      <Typos style={styles.sectionTitle}>{title}</Typos>
+      <Text style={styles.sectionTitle}>{title}</Text>
     </View>
-
     <View style={styles.sectionCard}>{children}</View>
   </View>
+);
+
+const rowIcon = (Ico: any, soon?: boolean) => (
+  <Ico size={20} color={soon ? "#C9976B" : mocha.accent} weight="regular" />
 );
 
 /* ============================================================
@@ -144,151 +135,242 @@ const Section = ({
 
 const AppSettings = () => {
   const router = useRouter();
+  const clearance = useBottomClearance();
 
   const [settings, setSettings] = useState<AppSettingsState>(DEFAULT_SETTINGS);
   const [loaded, setLoaded] = useState(false);
+  const [server, setServer] = useState<"checking" | "up" | "down">("checking");
+  const [osPermission, setOsPermission] = useState<PermissionState | null>(null);
+  const [prefs, setPrefs] = useState<NotificationPrefs | null>(null);
+  const [prefsError, setPrefsError] = useState(false);
 
-  // Reload every time the modal gains focus (cheap, always fresh).
+  const refreshNotifications = useCallback(async () => {
+    setOsPermission(await getPermissionState());
+    const loadedPrefs = await fetchNotificationPrefs();
+    setPrefs(loadedPrefs);
+    setPrefsError(!loadedPrefs);
+  }, []);
+
+  // re-check on focus: the user may come back from the system settings
   useFocusEffect(
     useCallback(() => {
-      loadSettings().then((loadedSettings) => {
-        setSettings(loadedSettings);
+      void refreshNotifications();
+    }, [refreshNotifications])
+  );
+
+  const savePref = async (patch: Partial<NotificationPrefs>) => {
+    const previous = prefs;
+    if (prefs) setPrefs({ ...prefs, ...patch });
+    const saved = await updateNotificationPrefs(patch);
+    if (saved) {
+      setPrefs(saved);
+    } else {
+      setPrefs(previous);
+      await showDialog({
+        title: "Couldn't save",
+        message: "Your notification settings were not changed. Check your connection and try again.",
+      });
+    }
+  };
+
+  const togglePush = async (next: boolean) => {
+    if (!next) {
+      await savePref({ enabled: false });
+      return;
+    }
+    let state = osPermission ?? (await getPermissionState());
+    if (state === "undetermined" || state === "denied") state = await requestPermission();
+    setOsPermission(state);
+    if (state === "blocked") {
+      const choice = await showDialog({
+        title: "Notifications are off",
+        message: "NexaChat notifications are blocked in your device settings. Turn them on there to receive messages while the app is closed.",
+        buttons: [
+          { text: "Not Now", style: "cancel" },
+          { text: "Open Settings" },
+        ],
+      });
+      if (choice === 1) openSystemSettings();
+      return;
+    }
+    if (state !== "granted") return;
+    const registered = await registerDevice();
+    if (!registered.ok && registered.reason === "push-service") {
+      await showDialog({
+        title: "Push unavailable",
+        message: "This build of NexaChat can't register for push notifications yet.",
+      });
+    }
+    await savePref({ enabled: true });
+  };
+
+  const osAllows = osPermission === "granted";
+  const pushOn = osAllows && !!prefs?.enabled;
+  const pushDescription =
+    osPermission === "blocked"
+      ? "Blocked in device settings"
+      : osPermission === "unavailable"
+        ? "Not available on this device"
+        : prefsError
+          ? "Couldn't load — check your connection"
+          : pushOn
+            ? "New message alerts, even when closed"
+            : "Off";
+
+  // Reload every time the screen is focused (kept from the original)
+  useFocusEffect(
+    useCallback(() => {
+      loadSettings().then((s) => {
+        setSettings(s);
         setLoaded(true);
       });
     }, []),
   );
 
-  const persist = async (patch: Partial<AppSettingsState>) => {
-    const next = { ...settings, ...patch };
+  // live connection status for the Server row
+  useEffect(() => {
+    let alive = true;
+    verifyApiConnection()
+      .then((ok) => alive && setServer(ok ? "up" : "down"))
+      .catch(() => alive && setServer("down"));
+    return () => {
+      alive = false;
+    };
+  }, []);
 
-    setSettings(next);
-    await AsyncStorage.setItem(SETTINGS_KEY, JSON.stringify(next));
+  const persist = async (patch: Partial<AppSettingsState>) => {
+    setSettings((prev) => ({ ...prev, ...patch }));
+    await saveSettings(patch);
   };
 
-  return (
-    <View style={styles.root}>
-      <Stack.Screen
-        options={{
-          presentation: "modal",
-          headerShown: false,
-        }}
-      />
+  const version = Constants.expoConfig?.version ?? "1.0.0";
 
-      <StatusBar barStyle="light-content" />
+  return (
+    <ScreenWrapper padBottom={false}>
+      <Stack.Screen options={{ presentation: "modal", headerShown: false }} />
 
       {/* HERO */}
-      <LinearGradient
-        colors={[
-          gradientTheme.stop1,
-          gradientTheme.stop2,
-          gradientTheme.stop3,
-          gradientTheme.stop4,
-          gradientTheme.stop5,
-        ]}
-        locations={[0, 0.24, 0.48, 0.74, 1]}
-        start={{ x: 0.05, y: 0 }}
-        end={{ x: 0.95, y: 1 }}
-        style={styles.hero}
-      >
+      <View style={styles.hero}>
         <View style={[styles.heroCircle, styles.circleOne]} />
         <View style={[styles.heroCircle, styles.circleTwo]} />
+        <View style={[styles.heroCircle, styles.circleThree]} />
 
         <View style={styles.topBar}>
-          <TouchableOpacity
-            activeOpacity={0.7}
-            onPress={() => router.back()}
-            style={styles.closeButton}
-          >
-            <Icon.XIcon size={21} color={colors.light1} weight="bold" />
-          </TouchableOpacity>
-
+          <View style={styles.sideSlot} />
           <View style={styles.pageTitleBox}>
-            <Typos style={styles.pageTitle}>App Settings</Typos>
+            <Text style={styles.pageTitle}>App Settings</Text>
+            <Text style={styles.pageSubtitle}>Preferences</Text>
           </View>
-
-          <View style={styles.closeButton} />
+          <Pressable
+            hitSlop={10}
+            accessibilityLabel="Close"
+            onPress={() => router.back()}
+            style={[styles.sideSlot, { alignItems: "flex-end" }]}
+          >
+            <Icon.XIcon size={21} color="#FFFFFF" weight="bold" />
+          </Pressable>
         </View>
 
-        <Typos style={styles.heroTitle}>Make it yours.</Typos>
-      </LinearGradient>
+        <Text style={styles.heroTitle}>Make it yours.</Text>
+      </View>
 
-      {/* MAIN AREA */}
+      {/* DARK SHEET */}
       <View style={styles.mainArea}>
         <ScrollView
           showsVerticalScrollIndicator={false}
-          contentContainerStyle={styles.scrollContent}
+          contentContainerStyle={[styles.scrollContent, { paddingBottom: clearance }]}
         >
-          {/* NOTIFICATIONS */}
           <Section title="Notifications">
             <SettingRow
-              icon={<Icon.Bell size={17} color={colors.gray2} weight="fill" />}
-              label="Push notifications"
-              description="New message alerts"
-              value={loaded && settings.notificationsEnabled}
-              onToggle={(next) => persist({ notificationsEnabled: next })}
+              divider
+              icon={rowIcon(Icon.Bell)}
+              label="Push Notifications"
+              description={pushDescription}
+              value={pushOn}
+              onToggle={prefs && osPermission !== "unavailable" ? (next) => void togglePush(next) : undefined}
+              right={
+                osPermission === "blocked" ? (
+                  <Pressable onPress={openSystemSettings} hitSlop={8} style={styles.linkChip}>
+                    <Text style={styles.linkChipText}>Open Settings</Text>
+                  </Pressable>
+                ) : undefined
+              }
             />
-
+            {(
+              [
+                ["direct", Icon.ChatCircle, "Direct Messages", "Alerts for one-to-one chats"],
+                ["group", Icon.UsersThree, "Group Messages", "Alerts for group chats"],
+                ["sound", Icon.SpeakerHigh, "Notification Sound", "Play a sound for new messages"],
+                ["vibrate", Icon.DeviceMobile, "Vibration", "Vibrate for new messages"],
+                ["preview", Icon.Eye, "Message Preview", "Show message text in notifications"],
+              ] as const
+            ).map(([key, Ico, label, description]) => (
+              <SettingRow
+                key={key}
+                divider
+                icon={rowIcon(Ico, !pushOn)}
+                label={label}
+                description={description}
+                value={pushOn && !!prefs?.[key]}
+                onToggle={pushOn ? (next) => void savePref({ [key]: next }) : undefined}
+              />
+            ))}
             <SettingRow
-              icon={<Icon.MusicNote size={17} color={colors.gray2} weight="fill" />}
-              label="Message sounds"
-              description="Play a sound for incoming messages"
-              value={loaded && settings.messageSounds}
-              onToggle={(next) => persist({ messageSounds: next })}
-            />
-
-            <SettingRow
-              icon={<Icon.Vibrate size={17} color={colors.gray2} weight="fill" />}
+              icon={rowIcon(Icon.Vibrate)}
               label="Haptic feedback"
               description="Vibrate on interactions"
               value={loaded && settings.hapticFeedback}
-              onToggle={(next) => persist({ hapticFeedback: next })}
+              onToggle={(next) => {
+                void persist({ hapticFeedback: next });
+                if (next) haptic("tap");
+              }}
             />
           </Section>
 
-          {/* CHAT */}
           <Section title="Chat">
             <SettingRow
-              icon={<Icon.Images size={17} color={colors.gray2} weight="fill" />}
+              soon
+              divider
+              icon={rowIcon(Icon.Images, true)}
               label="Auto-download media"
               description="Save received images automatically"
-              value={loaded && settings.autoDownloadImages}
-              onToggle={(next) => persist({ autoDownloadImages: next })}
             />
-
             <SettingRow
-              icon={<Icon.Eye size={17} color={colors.gray2} weight="fill" />}
+              soon
+              icon={rowIcon(Icon.Eye, true)}
               label="Read receipts"
               description="Let others see when you've read messages"
-              value={loaded && settings.readReceipts}
-              onToggle={(next) => persist({ readReceipts: next })}
             />
           </Section>
 
-          {/* APPEARANCE */}
-          <Section title="Appearance">
-            <SettingRow
-              icon={<Icon.Moon size={17} color={colors.gray2} weight="fill" />}
-              label="Dark mode"
-              description="Reduce glare in low light"
-              value={loaded && settings.darkMode}
-              onToggle={(next) => persist({ darkMode: next })}
-            />
-          </Section>
-
-          {/* DATA & CONNECTION */}
           <Section title="Data & Connection">
             <SettingRow
-              icon={<Icon.Globe size={17} color={colors.gray2} weight="fill" />}
+              icon={rowIcon(Icon.Globe)}
               label="Server"
               description={API_URL}
+              right={
+                <View style={styles.statusChip}>
+                  <View
+                    style={[
+                      styles.statusDot,
+                      server === "down" && { backgroundColor: mocha.badge },
+                      server === "checking" && { backgroundColor: mocha.textFaint },
+                    ]}
+                  />
+                  <Text style={styles.statusText}>
+                    {server === "up" ? "Connected" : server === "down" ? "Unreachable" : "Checking"}
+                  </Text>
+                </View>
+              }
             />
-
           </Section>
 
-          <Typos style={styles.versionText}>Nexachat v1.0.0</Typos>
+          <Text style={styles.versionText}>Nexachat v{version}</Text>
         </ScrollView>
       </View>
-    </View>
+
+      <FloatingTabBar active="settings" />
+    </ScreenWrapper>
   );
 };
 
@@ -299,173 +381,104 @@ export default AppSettings;
 ============================================================== */
 
 const styles = StyleSheet.create({
-  root: {
-    flex: 1,
-    backgroundColor: colors.ivoryWhite,
+  linkChip: {
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 12,
+    backgroundColor: "#302019",
+    borderWidth: 1,
+    borderColor: "#80583C",
   },
-
+  linkChipText: { color: "#F4BF80", fontFamily: fonts.bold, fontSize: 12 },
   /* HERO */
-
   hero: {
-    height: VerticalScale(170),
-    paddingHorizontal: spacingX._25,
-    paddingTop: heroTopPadding(),
-    justifyContent: "flex-end",
-    paddingBottom: spacingY._20,
+    height: VerticalScale(175),
+    paddingHorizontal: 25,
+    paddingTop: VerticalScale(8),
+    justifyContent: "space-between",
+    paddingBottom: VerticalScale(34),
     overflow: "hidden",
   },
+  heroCircle: { position: "absolute", borderRadius: 999 },
+  circleOne: { top: -95, right: -75, width: 230, height: 230, backgroundColor: mocha.circle },
+  circleTwo: { bottom: -125, left: -95, width: 230, height: 230, backgroundColor: "rgba(138,79,48,0.55)" },
+  circleThree: { top: "42%", right: "16%", width: 90, height: 90, backgroundColor: "rgba(213,142,80,0.14)" },
 
-  heroCircle: {
-    position: "absolute",
-    width: 200,
-    height: 200,
-    borderRadius: 999,
-  },
+  topBar: { flexDirection: "row", alignItems: "center" },
+  sideSlot: { width: 44, height: 44, justifyContent: "center" },
+  pageTitleBox: { flex: 1, alignItems: "center" },
+  pageTitle: { fontSize: 17, fontFamily: fonts.extrabold, color: "#FFFFFF" },
+  pageSubtitle: { fontSize: 11, fontFamily: fonts.medium, color: mocha.textMuted, marginTop: 1 },
+  heroTitle: { fontSize: 30, fontFamily: fonts.extrabold, color: "#FFFFFF", letterSpacing: -0.3 },
 
-  circleOne: {
-    top: -90,
-    right: -70,
-    backgroundColor: "rgba(255,255,255,0.10)",
-  },
-
-  circleTwo: {
-    bottom: -110,
-    left: -80,
-    backgroundColor: "rgba(255,209,102,0.10)",
-  },
-
-  topBar: {
-    flexDirection: "row",
-    alignItems: "center",
-    marginBottom: spacingY._10,
-  },
-
-  pageTitleBox: {
-    flex: 1,
-    alignItems: "center",
-  },
-
-  pageTitle: {
-    fontSize: 17,
-    fontWeight: "800",
-    color: colors.light1,
-  },
-
-  closeButton: {
-    width: 42,
-    height: 42,
-    alignItems: "flex-end",
-    justifyContent: "center",
-  },
-
-  heroTitle: {
-    fontSize: 26,
-    fontWeight: "800",
-    color: colors.light1,
-  },
-
-  /* MAIN AREA */
-
+  /* SHEET */
   mainArea: {
     flex: 1,
-    marginTop: -24,
-    borderTopLeftRadius: radius._40,
-    borderTopRightRadius: radius._40,
-    backgroundColor: colors.ivoryWhite,
+    marginTop: -28,
+    borderTopLeftRadius: 40,
+    borderTopRightRadius: 40,
+    backgroundColor: "#160B08",
+    overflow: "hidden",
+  },
+  scrollContent: { paddingHorizontal: 20, paddingTop: VerticalScale(24) },
+
+  /* SECTIONS */
+  section: { marginBottom: VerticalScale(22) },
+  sectionHeader: { flexDirection: "row", alignItems: "center", gap: 10, marginHorizontal: 4, marginBottom: 10 },
+  sectionIndicator: { width: 4, height: 24, borderRadius: 3, backgroundColor: mocha.accent },
+  sectionTitle: { fontSize: 17, fontFamily: fonts.extrabold, color: "#FFFFFF" },
+  sectionCard: {
+    borderRadius: 24,
+    backgroundColor: "rgba(255,255,255,0.07)",
+    borderWidth: 1,
+    borderColor: "rgba(243,210,179,0.22)",
     overflow: "hidden",
   },
 
-  scrollContent: {
-    paddingHorizontal: spacingX._20,
-    paddingTop: spacingY._20,
-    paddingBottom: spacingY._40,
-  },
-
-  /* SECTIONS */
-
-  section: {
-    marginBottom: spacingY._20,
-  },
-
-  sectionHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacingX._10,
-    marginBottom: spacingY._10,
-  },
-
-  sectionIndicator: {
-    width: 4,
-    height: 20,
-    backgroundColor: gradientTheme.ctaMid2,
-    borderTopLeftRadius: 7,
-    borderBottomRightRadius: 7,
-    borderTopRightRadius: 2,
-    borderBottomLeftRadius: 2,
-  },
-
-  sectionTitle: {
-    fontSize: 16,
-    fontWeight: "800",
-    color: colors.black,
-  },
-
-  sectionCard: {
-    backgroundColor: "#FFFFFF",
-    borderRadius: radius._20,
-    borderWidth: 1,
-    borderColor: colors.border,
-    paddingHorizontal: spacingX._15,
-  },
-
-  /* ROWS */
-
-  row: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: spacingX._12,
-    paddingVertical: spacingY._12,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.light2,
-  },
-
+  /* ROW */
+  row: { flexDirection: "row", alignItems: "center", gap: 14, paddingHorizontal: 16, paddingVertical: 14 },
   rowIcon: {
-    width: 34,
-    height: 34,
+    width: 40,
+    height: 40,
+    borderRadius: 12,
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: colors.light1,
-    borderTopLeftRadius: 10,
-    borderBottomRightRadius: 10,
-    borderTopRightRadius: 3,
-    borderBottomLeftRadius: 3,
+    backgroundColor: "rgba(213,142,80,0.18)",
   },
+  rowIconSoon: { backgroundColor: "rgba(213,142,80,0.10)" },
+  rowText: { flex: 1, minWidth: 0 },
+  rowLabel: { fontSize: 15, fontFamily: fonts.bold, color: "#FFFFFF" },
+  rowLabelSoon: { color: "rgba(255,255,255,0.7)" },
+  rowDescription: { fontSize: 12, fontFamily: fonts.medium, color: mocha.textMuted, marginTop: 2 },
+  rowDescriptionSoon: { color: "rgba(255,255,255,0.5)" },
+  divider: { height: StyleSheet.hairlineWidth, backgroundColor: "rgba(255,255,255,0.12)", marginLeft: 70 },
 
-  rowText: {
-    flex: 1,
+  soonPill: {
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: "rgba(213,142,80,0.4)",
   },
+  soonText: { fontSize: 10, fontFamily: fonts.bold, letterSpacing: 0.3, color: mocha.accentLight },
 
-  rowLabel: {
-    fontSize: 14,
-    fontWeight: "600",
-    color: colors.black,
+  statusChip: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 999,
+    backgroundColor: "rgba(240,172,112,0.14)",
   },
-
-  rowDescription: {
-    fontSize: 11,
-    color: colors.gray1,
-    marginTop: 1,
-  },
+  statusDot: { width: 7, height: 7, borderRadius: 4, backgroundColor: mocha.accent },
+  statusText: { fontSize: 11, fontFamily: fonts.bold, color: mocha.accentLight },
 
   versionText: {
     textAlign: "center",
-    fontSize: 11,
-    color: colors.textGray,
-    marginTop: spacingY._10,
+    marginTop: VerticalScale(4),
+    fontSize: 12,
+    fontFamily: fonts.semibold,
+    color: mocha.textFaint,
   },
 });
-
-/** Hero top padding: status-bar height on Android, more on iOS. */
-function heroTopPadding(): number {
-  return Platform.OS === "ios" ? VerticalScale(50) : VerticalScale(60);
-}
